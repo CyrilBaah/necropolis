@@ -1,13 +1,14 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useSafeReducedMotion } from "./motion";
 
 /**
  * Slow-drifting fog bands rendered behind all page content.
  * Automatically disabled when the user has requested reduced motion.
  */
 export function FogLayer() {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
 
   const bands = [
     { y: "72%", opacity: 0.22, duration: 28, delay: 0 },

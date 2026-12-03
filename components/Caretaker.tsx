@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useSafeReducedMotion } from "./motion";
 
 interface CaretakerProps {
   /** What the Caretaker says. Always ends with the next step. */
@@ -13,7 +14,7 @@ interface CaretakerProps {
  * aria-live region so screen readers hear each new line.
  */
 export function Caretaker({ line, onDismiss }: CaretakerProps) {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
 
   return (
     <div aria-live="polite" className="w-full">
@@ -48,7 +49,7 @@ export function Caretaker({ line, onDismiss }: CaretakerProps) {
 
 /** A small ghost holding a lantern; the lantern flickers unless motion is reduced. */
 function Lantern() {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   return (
     <svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true" className="mt-0.5 flex-shrink-0">
       {/* ghost body */}

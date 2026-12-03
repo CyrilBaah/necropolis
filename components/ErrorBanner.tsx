@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useSafeReducedMotion } from "./motion";
 import { describeError, type ErrorAction, type ErrorCode } from "../lib/ui/graveyard";
 
 interface ErrorBannerProps {
@@ -21,7 +22,7 @@ const ACTION_LABEL: Record<ErrorAction, string> = {
  * buttons that perform the fix. The first action is the primary one.
  */
 export function ErrorBanner({ code, resetAt, onAction }: ErrorBannerProps) {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   const copy = describeError(code, { resetAt });
 
   return (

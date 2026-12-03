@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useSafeReducedMotion } from "./motion";
 
 interface HealthScoreProps {
   score: number;
@@ -21,7 +22,7 @@ function scoreColor(score: number): string {
 }
 
 export function HealthScore({ score }: HealthScoreProps) {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   const color = scoreColor(score);
 
   return (

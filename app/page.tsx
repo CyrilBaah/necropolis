@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { useSafeReducedMotion } from "../components/motion";
 import { FogLayer } from "../components/FogLayer";
 import { HealthScore } from "../components/HealthScore";
 import { EntityList } from "../components/EntityList";
@@ -40,7 +41,7 @@ export default function Home() {
   const [caretakerDismissed, setCaretakerDismissed] = useState(false);
   const [status, setStatus] = useState("");
   const lastUrl = useRef("");
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   const inputId = useId();
   const tokenId = useId();
   const urlInput = useRef<HTMLInputElement>(null);
@@ -135,6 +136,10 @@ export default function Home() {
         : null;
 
   return (
+    // reducedMotion="user": framer-motion checks prefers-reduced-motion when an
+    // animation runs (not during render), so motion is skipped from the very
+    // first frame without making server and client HTML differ.
+    <MotionConfig reducedMotion="user">
     <main className="relative flex min-h-screen flex-col items-center overflow-x-hidden px-4 py-16">
       <FogLayer />
 
@@ -322,6 +327,7 @@ export default function Home() {
         </AnimatePresence>
       </div>
     </main>
+    </MotionConfig>
   );
 }
 
@@ -340,7 +346,7 @@ function Results({
   onCopy: (text: string) => Promise<boolean>;
   onScanAnother: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   const action = primaryAction(result.entities, banished);
   const marked = new Set(action.kind === "exorcise" ? action.targets.map((t) => t.id) : []);
   const remaining = result.entities.filter((e) => !banished.has(e.id));
@@ -443,7 +449,7 @@ function ScanNotes({ result }: { result: ScanResult }) {
 
 /** Loading indicator: a swinging pick. Static under reduced motion. */
 function Shovel() {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   return (
     <motion.span
       aria-hidden="true"

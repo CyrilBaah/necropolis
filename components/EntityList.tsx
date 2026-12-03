@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useSafeReducedMotion } from "./motion";
 import type { EntityType, GraveyardEntity } from "../scanner/types";
 import { formatEvidenceValue, groupGraves, groupView } from "../lib/ui/graveyard";
 
@@ -106,7 +107,7 @@ function Grave({
   onExorcise: (entity: GraveyardEntity) => void;
   onCopy: (text: string) => Promise<boolean>;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useSafeReducedMotion();
   const [copied, setCopied] = useState(false);
   const severity = SEVERITY[entity.severity];
 
