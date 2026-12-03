@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from "framer-motion";
 
 interface HealthScoreProps {
   score: number;
-  truncated: boolean;
 }
 
 function scoreLabel(score: number): string {
@@ -21,14 +20,14 @@ function scoreColor(score: number): string {
   return "#5aad5a";                  // sickly green — it feels wrong, as intended
 }
 
-export function HealthScore({ score, truncated }: HealthScoreProps) {
+export function HealthScore({ score }: HealthScoreProps) {
   const reduced = useReducedMotion();
   const color = scoreColor(score);
 
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="relative flex items-center justify-center">
-        <svg width="140" height="140" className="-rotate-90" aria-hidden="true">
+        <svg width="140" height="140" className="-rotate-90" role="img" aria-label={`Health score ${score} out of 100`}>
           {/* Track */}
           <circle
             cx="70" cy="70" r="58"
@@ -74,12 +73,6 @@ export function HealthScore({ score, truncated }: HealthScoreProps) {
         <p className="font-display text-lg" style={{ color }}>
           {scoreLabel(score)}
         </p>
-        {truncated && (
-          <p className="font-body text-xs text-muted mt-1">
-            Large repository — only the first 500 files were examined.
-            Findings may be incomplete.
-          </p>
-        )}
       </div>
     </div>
   );

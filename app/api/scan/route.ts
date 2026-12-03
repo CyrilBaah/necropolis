@@ -56,14 +56,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (err.name === "RateLimitError") {
-        const resetAt = (err as Error & { resetAt?: Date }).resetAt;
-        const resetMsg = resetAt
-          ? ` The spirits rest until ${resetAt.toLocaleTimeString()}.`
-          : "";
+        // Send the reset time as ISO so the browser can show it in the
+        // viewer's own time zone.
+        const resetAt = (err as Error & { resetAt?: Date | null }).resetAt;
         return NextResponse.json(
           {
             error: "RATE_LIMIT",
-            message: `The GitHub API rate limit has been reached.${resetMsg} Supply a personal access token to continue.`,
+            message: "The GitHub API rate limit has been reached. Add a personal access token or wait for the limit to reset.",
+            resetAt: resetAt instanceof Date && !isNaN(resetAt.getTime()) ? resetAt.toISOString() : null,
           },
           { status: 429 }
         );
