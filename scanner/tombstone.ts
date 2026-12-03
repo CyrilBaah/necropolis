@@ -38,33 +38,24 @@ export function detectTombstones(
     importGraph.set(file.path, new Set(imports.map((i) => i.path)));
     for (const imp of imports) {
       allImportedPaths.add(imp.path);
-      if (imp.specifiers.length > 0) {
-        if (!importedSpecifiers.has(imp.path)) {
-          importedSpecifiers.set(imp.path, new Set());
-        }
-        for (const spec of imp.specifiers) {
-          importedSpecifiers.get(imp.path)!.add(spec);
-        }
+      if (!importedSpecifiers.has(imp.path)) {
+        importedSpecifiers.set(imp.path, new Set());
       }
-      // If import uses namespace (import * as x), mark the file as "fully referenced"
+      const specs = importedSpecifiers.get(imp.path)!;
+      // Namespace, dynamic, require and `export *` imports may use any export.
       if (imp.isNamespace) {
-        importedSpecifiers.set(imp.path, new Set(["*"]));
+        specs.add("*");
+      }
+      for (const spec of imp.specifiers) {
+        specs.add(spec);
       }
     }
   }
 
   // Identify entry points from package.json
   const entryPoints = new Set<string>();
-  if (packageJson) {
-    if (packageJson.main) {
-      entryPoints.add(resolveEntryPoint(packageJson.main));
-    }
-    // Handle "exports" field (simplified — only extract string values)
-    if (packageJson.exports) {
-      extractExportPaths(packageJson.exports).forEach((p) =>
-        entryPoints.add(resolveEntryPoint(p))
-      );
-    }
+  for (const p of packageEntryPaths(packageJson)) {
+    entryPoints.add(resolveEntryPoint(p));
   }
   // Add common entry point filenames (store normalised, i.e. without extension)
   for (const name of ["index", "main", "app"]) {
@@ -106,7 +97,7 @@ export function detectTombstones(
       const exports = extractExports(file.content);
       const referencedSpecifiers = importedSpecifiers.get(normPath) || new Set();
 
-      // If any import uses namespace, skip dead-export detection
+      // If any import may use every export, skip dead-export detection
       if (referencedSpecifiers.has("*")) {
         continue;
       }
@@ -139,14 +130,75 @@ export function detectTombstones(
 // Path normalisation
 // ---------------------------------------------------------------------------
 
+const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
+
 function normalisePath(path: string): string {
   // Remove leading ./ and trailing extensions
-  return path.replace(/^\.\//, "").replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, "");
+  return path.replace(/^\.\//, "").replace(SOURCE_EXT, "");
 }
 
 function resolveEntryPoint(rawPath: string): string {
-  // Strip leading ./ and extension
-  return rawPath.replace(/^\.\//, "").replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, "");
+  return normalisePath(rawPath.trim());
+}
+
+// ---------------------------------------------------------------------------
+// package.json entry points
+// ---------------------------------------------------------------------------
+
+/**
+ * Every path package.json declares as reachable: main, module, types, typings,
+ * browser, bin (string or map), exports (any nesting), and source files run by
+ * npm scripts.
+ */
+function packageEntryPaths(pkg: PackageJson | null): string[] {
+  if (!pkg || typeof pkg !== "object") {
+    return [];
+  }
+  const paths: string[] = [];
+  for (const field of [pkg.main, pkg.module, pkg.types, pkg.typings]) {
+    if (typeof field === "string") paths.push(field);
+  }
+  paths.push(...collectStrings(pkg.browser));
+  paths.push(...collectStrings(pkg.bin));
+  paths.push(...collectStrings(pkg.exports));
+  if (pkg.scripts && typeof pkg.scripts === "object") {
+    for (const cmd of Object.values(pkg.scripts)) {
+      if (typeof cmd === "string") paths.push(...scriptFilePaths(cmd));
+    }
+  }
+  return paths;
+}
+
+/** Recursively collect every string value from a string, array, or object. */
+function collectStrings(value: unknown, depth = 0): string[] {
+  if (depth > 10) return [];
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap((v) => collectStrings(v, depth + 1));
+  if (typeof value === "object" && value !== null) {
+    return Object.values(value).flatMap((v) => collectStrings(v, depth + 1));
+  }
+  return [];
+}
+
+/** Source file paths mentioned in an npm script, e.g. "tsx tools/seed.ts". */
+function scriptFilePaths(command: string): string[] {
+  const matches = command.match(/[\w@./-]+\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)\b/g);
+  return matches ?? [];
+}
+
+// ---------------------------------------------------------------------------
+// Comment stripping
+// ---------------------------------------------------------------------------
+
+/**
+ * Remove block and line comments so example code in docs is not parsed as
+ * imports or exports. Line comments only match after start-of-line or
+ * whitespace, so URLs like "https://x" inside strings are left alone.
+ */
+function stripComments(content: string): string {
+  return content
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|\s)\/\/[^\n]*/g, "$1");
 }
 
 // ---------------------------------------------------------------------------
@@ -155,9 +207,18 @@ function resolveEntryPoint(rawPath: string): string {
 
 interface Import {
   path: string; // normalised path
-  specifiers: string[]; // named imports (empty for side-effect or default-only)
-  isNamespace: boolean; // true if import * as x
+  specifiers: string[]; // names used from the file ("default" for default imports)
+  isNamespace: boolean; // true when any export may be used (import *, export *, import(), require)
 }
+
+// Patterns run over the whole file so multi-line statements are matched.
+// Import clauses never contain quotes or semicolons, which keeps matches
+// from running across statements.
+const STATIC_IMPORT = /\bimport\s+([^'";]+?)\s+from\s*['"]([^'"]+)['"]/g;
+const SIDE_EFFECT_IMPORT = /\bimport\s*['"]([^'"]+)['"]/g;
+const RE_EXPORT = /\bexport\s+(?:type\s+)?(\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*['"]([^'"]+)['"]/g;
+const DYNAMIC_IMPORT = /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g;
+const REQUIRE = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 function extractImports(
   content: string,
@@ -165,52 +226,76 @@ function extractImports(
   allFilePaths: Set<string>
 ): Import[] {
   const imports: Import[] = [];
-  const lines = content.split("\n");
+  if (typeof content !== "string") {
+    return imports;
+  }
 
-  // Regex patterns for local imports
-  const importFromPattern = /import\s+(?:(.*?)\s+from\s+)?['"](\.[^'"]+)['"]/g;
-  const requirePattern = /require\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+  content = stripComments(content);
 
-  for (const line of lines) {
-    // Match ES6 imports — process the full line, not per-character
-    let match: RegExpExecArray | null;
-    const importFromRegex = new RegExp(importFromPattern.source, "g");
-    while ((match = importFromRegex.exec(line)) !== null) {
-      const importClause = match[1] || "";
-      const rawPath = match[2];
-      const resolved = resolveImportPath(rawPath, filePath, allFilePaths);
-      if (resolved) {
-        // Namespace check runs on the full line to catch "import * as x from"
-        const isNamespace = /import\s+\*\s+as\s+/.test(line);
-        const specifiers = extractImportSpecifiers(importClause);
-        imports.push({ path: resolved, specifiers, isNamespace });
-      }
+  const add = (raw: string, specifiers: string[], isNamespace: boolean) => {
+    const resolved = resolveImportPath(raw, filePath, allFilePaths);
+    if (resolved) {
+      imports.push({ path: resolved, specifiers, isNamespace });
     }
+  };
 
-    // Match CommonJS requires
-    const requireRegex = new RegExp(requirePattern.source, "g");
-    while ((match = requireRegex.exec(line)) !== null) {
-      const rawPath = match[1];
-      const resolved = resolveImportPath(rawPath, filePath, allFilePaths);
-      if (resolved) {
-        imports.push({ path: resolved, specifiers: [], isNamespace: false });
-      }
+  for (const m of content.matchAll(STATIC_IMPORT)) {
+    const clause = m[1]!;
+    add(m[2]!, parseImportClause(clause), /\*\s*as\s+/.test(clause));
+  }
+  for (const m of content.matchAll(SIDE_EFFECT_IMPORT)) {
+    add(m[1]!, [], false);
+  }
+  for (const m of content.matchAll(RE_EXPORT)) {
+    const clause = m[1]!;
+    if (clause.startsWith("*")) {
+      add(m[2]!, [], true);
+    } else {
+      add(m[2]!, parseNamedList(clause), false);
     }
+  }
+  for (const m of content.matchAll(DYNAMIC_IMPORT)) {
+    add(m[1]!, [], true);
+  }
+  for (const m of content.matchAll(REQUIRE)) {
+    add(m[1]!, [], true);
   }
 
   return imports;
 }
 
-function extractImportSpecifiers(importClause: string): string[] {
-  // Extract named imports from "{ a, b, c }" or "a, { b, c }"
-  const namedMatch = importClause.match(/\{\s*([^}]+)\s*\}/);
-  if (!namedMatch) {
-    return [];
+/**
+ * Names used by an import clause:
+ *   "Foo"               -> ["default"]
+ *   "{ a, b as c }"     -> ["a", "b"]
+ *   "Foo, { a }"        -> ["default", "a"]
+ *   "type { A }"        -> ["A"]
+ *   "* as ns"           -> [] (namespace handled separately)
+ */
+function parseImportClause(clause: string): string[] {
+  const names: string[] = [];
+  const trimmed = clause.trim().replace(/^type\s+/, "");
+  const braceIdx = trimmed.indexOf("{");
+  const beforeBrace = (braceIdx === -1 ? trimmed : trimmed.slice(0, braceIdx))
+    .split(",")[0]!
+    .trim();
+  if (/^[A-Za-z_$][\w$]*$/.test(beforeBrace)) {
+    names.push("default");
   }
-  return namedMatch[1]
+  if (braceIdx !== -1) {
+    names.push(...parseNamedList(trimmed.slice(braceIdx)));
+  }
+  return names;
+}
+
+/** Parse "{ a, type B, c as d }" into ["a", "B", "c"]. */
+function parseNamedList(list: string): string[] {
+  const inner = list.match(/\{([^}]*)\}/)?.[1] ?? "";
+  return inner
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")
     .split(",")
-    .map((s) => s.trim().replace(/\s+as\s+.*$/, ""))
-    .filter(Boolean);
+    .map((s) => s.trim().replace(/^type\s+/, "").replace(/\s+as\s+.*$/, ""))
+    .filter((s) => /^[A-Za-z_$][\w$]*$/.test(s));
 }
 
 function resolveImportPath(
@@ -218,38 +303,29 @@ function resolveImportPath(
   importerPath: string,
   allFilePaths: Set<string>
 ): string | null {
-  // Only process relative imports (. or ..)
-  if (!rawPath.startsWith(".")) {
+  const candidates: string[] = [];
+
+  if (rawPath.startsWith(".")) {
+    const importerDir = importerPath.includes("/")
+      ? importerPath.substring(0, importerPath.lastIndexOf("/"))
+      : "";
+    candidates.push(resolvePath(importerDir, rawPath));
+  } else if (rawPath.startsWith("@/") || rawPath.startsWith("~/")) {
+    // Common tsconfig path aliases: map to the repo root or src/.
+    const rest = rawPath.slice(2);
+    candidates.push(rest, `src/${rest}`);
+  } else {
     return null;
   }
 
-  // Compute the directory of the importing file
-  const importerDir = importerPath.includes("/")
-    ? importerPath.substring(0, importerPath.lastIndexOf("/"))
-    : "";
-
-  // Resolve relative path
-  const resolved = resolvePath(importerDir, rawPath);
-
-  // Normalise and try variations
-  const normalised = normalisePath(resolved);
-
-  // Try exact match first
-  if (allFilePaths.has(normalised)) {
-    return normalised;
-  }
-
-  // Try adding extensions
-  for (const ext of ["ts", "tsx", "js", "jsx", "mjs", "cjs"]) {
-    if (allFilePaths.has(`${normalised}.${ext}`)) {
-      return normalisePath(`${normalised}.${ext}`);
+  for (const candidate of candidates) {
+    const normalised = normalisePath(candidate);
+    if (allFilePaths.has(normalised)) {
+      return normalised;
     }
-  }
-
-  // Try index file
-  for (const ext of ["ts", "tsx", "js", "jsx"]) {
-    if (allFilePaths.has(`${normalised}/index.${ext}`)) {
-      return normalisePath(`${normalised}/index.${ext}`);
+    // Directory import resolves to its index file.
+    if (allFilePaths.has(`${normalised}/index`)) {
+      return `${normalised}/index`;
     }
   }
 
@@ -277,92 +353,92 @@ function resolvePath(base: string, relative: string): string {
 
 function extractExports(content: string): string[] {
   const exports: string[] = [];
-  const lines = content.split("\n");
+  if (typeof content !== "string") {
+    return exports;
+  }
+  content = stripComments(content);
 
-  for (const line of lines) {
-    // Match: export function name, export const name, export class name
-    const declMatch = line.match(
-      /export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)/
-    );
-    if (declMatch) {
-      exports.push(declMatch[1]);
-      continue;
-    }
-
-    // Match: export default
-    if (/export\s+default\b/.test(line)) {
-      exports.push("default");
-      continue;
-    }
-
-    // Match: export { a, b, c }
-    const namedMatch = line.match(/export\s+\{\s*([^}]+)\s*\}/);
-    if (namedMatch) {
-      const names = namedMatch[1]
-        .split(",")
-        .map((s) => s.trim().replace(/\s+as\s+.*$/, ""))
-        .filter(Boolean);
-      exports.push(...names);
-    }
+  // export function name, export const name, export class name, ...
+  for (const m of content.matchAll(
+    /\bexport\s+(?:declare\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/g
+  )) {
+    exports.push(m[1]!);
   }
 
-  return exports;
+  // export default
+  if (/\bexport\s+default\b/.test(content)) {
+    exports.push("default");
+  }
+
+  // export { a, b as c } (local, not re-exports — those are handled as imports)
+  for (const m of content.matchAll(/\bexport\s+\{([^}]*)\}(?!\s*from)/g)) {
+    exports.push(...parseNamedList(`{${m[1]}}`));
+  }
+
+  return [...new Set(exports)];
 }
 
 // ---------------------------------------------------------------------------
 // Exclusion rules
 // ---------------------------------------------------------------------------
 
+/** Next.js App Router files loaded by the framework, not imported. */
+const NEXT_APP_CONVENTION =
+  /^(?:src\/)?app\/(?:.*\/)?(?:page|layout|template|loading|error|global-error|not-found|forbidden|unauthorized|default|route|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest)\.(?:tsx?|jsx?|mjs)$/;
+
+/** Next.js Pages Router files. */
+const NEXT_PAGES = /^(?:src\/)?pages\/.+\.(?:tsx?|jsx?|mjs)$/;
+
+/** Root-level framework hooks (Next.js middleware/proxy/instrumentation). */
+const FRAMEWORK_ROOT_FILES =
+  /^(?:src\/)?(?:middleware|proxy|instrumentation|instrumentation-client)\.(?:ts|js|mjs)$/;
+
+/** Directories that hold tests, test support, or directly-run scripts. */
+const EXCLUDED_DIRS =
+  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|mocks|tests?|e2e|cypress|playwright)\//;
+const EXCLUDED_TOP_LEVEL_DIRS = /^(?:scripts|bin)\//;
+
 function isExcludedFile(path: string, entryPoints: Set<string>): boolean {
   const norm = normalisePath(path);
+  const base = path.slice(path.lastIndexOf("/") + 1);
 
   // Entry points
   if (entryPoints.has(norm)) {
     return true;
   }
 
-  // Config files
+  // Framework convention files
   if (
-    /\.(config|rc)\.(ts|js|mjs|cjs|json)$/.test(path) ||
-    /^\.[a-z]+rc\.(ts|js|json)$/.test(path) ||
+    NEXT_APP_CONVENTION.test(path) ||
+    NEXT_PAGES.test(path) ||
+    FRAMEWORK_ROOT_FILES.test(path)
+  ) {
+    return true;
+  }
+
+  // Config files (next.config.ts, eslint.config.mjs, .eslintrc.cjs, ...)
+  if (
+    /\.(config|rc)\.(ts|js|mjs|cjs|mts|cts|json)$/.test(base) ||
+    /^\.[\w-]+rc(\.[\w]+)?$/.test(base) ||
     path.startsWith("config/")
   ) {
     return true;
   }
 
-  // Test files
+  // Type declarations
+  if (/\.d\.[mc]?ts$/.test(base)) {
+    return true;
+  }
+
+  // Tests, test support, stories, and directly-run scripts
   if (
-    path.includes("__tests__") ||
-    path.includes(".test.") ||
-    path.includes(".spec.") ||
-    path.includes("/tests/") ||
-    path.startsWith("tests/")
+    EXCLUDED_DIRS.test(path) ||
+    EXCLUDED_TOP_LEVEL_DIRS.test(path) ||
+    /\.(test|spec|stories|story|setup)\.[^/]+$/.test(base) ||
+    /^setupTests\./.test(base)
   ) {
     return true;
   }
 
   return false;
-}
-
-// ---------------------------------------------------------------------------
-// package.json "exports" field parser
-// ---------------------------------------------------------------------------
-
-function extractExportPaths(exports: unknown): string[] {
-  const paths: string[] = [];
-
-  if (typeof exports === "string") {
-    paths.push(exports);
-  } else if (typeof exports === "object" && exports !== null) {
-    for (const value of Object.values(exports)) {
-      if (typeof value === "string") {
-        paths.push(value);
-      } else if (typeof value === "object" && value !== null) {
-        // Nested "exports" (e.g. { ".": { "import": "./foo.js" } })
-        paths.push(...extractExportPaths(value));
-      }
-    }
-  }
-
-  return paths;
 }

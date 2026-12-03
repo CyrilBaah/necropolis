@@ -7,10 +7,13 @@ import type { GraveyardEntity } from "../../scanner/types.js";
 // Helpers
 // ---------------------------------------------------------------------------
 
-function dummyEntity(severity: 1 | 2 | 3): GraveyardEntity {
+function dummyEntity(
+  severity: 1 | 2 | 3,
+  type: GraveyardEntity["type"] = "tombstone"
+): GraveyardEntity {
   return {
     id: "dummy",
-    type: "tombstone",
+    type,
     title: "Dummy",
     ref: "dummy",
     evidence: [],
@@ -41,14 +44,31 @@ describe("computeHealthScore", () => {
     expect(computeHealthScore([dummyEntity(3)])).toBe(90);
   });
 
-  it("returns 0 for 10 severity-3 entities (total penalty = 100)", () => {
+  it("caps the penalty for one entity type at 25", () => {
     const entities = Array.from({ length: 10 }, () => dummyEntity(3));
+    expect(computeHealthScore(entities)).toBe(75);
+  });
+
+  it("many minor findings of one type cannot sink a repo below 75", () => {
+    const entities = Array.from({ length: 200 }, () => dummyEntity(1));
+    expect(computeHealthScore(entities)).toBe(75);
+  });
+
+  it("returns 0 only when every entity type hits its cap", () => {
+    const types = ["tombstone", "zombie", "ghost", "crypt"] as const;
+    const entities = types.flatMap((t) =>
+      Array.from({ length: 3 }, () => dummyEntity(3, t))
+    );
     expect(computeHealthScore(entities)).toBe(0);
   });
 
-  it("returns 0 for more than 100 penalty (clamped to 0)", () => {
-    const entities = Array.from({ length: 15 }, () => dummyEntity(3));
-    expect(computeHealthScore(entities)).toBe(0);
+  it("caps each type independently", () => {
+    // tombstone: 4 × 10 = 40 -> capped at 25; zombie: 1 × 5 = 5
+    const entities = [
+      ...Array.from({ length: 4 }, () => dummyEntity(3, "tombstone")),
+      dummyEntity(2, "zombie"),
+    ];
+    expect(computeHealthScore(entities)).toBe(70);
   });
 
   it("computes correctly for a mix of severities", () => {
@@ -69,8 +89,16 @@ describe("computeHealthScore", () => {
   });
 
   it("never returns a value below 0", () => {
-    const entities = Array.from({ length: 100 }, () => dummyEntity(3));
+    const types = ["tombstone", "zombie", "ghost", "crypt"] as const;
+    const entities = types.flatMap((t) =>
+      Array.from({ length: 100 }, () => dummyEntity(3, t))
+    );
     expect(computeHealthScore(entities)).toBe(0);
+  });
+
+  it("ignores entities with an unknown type", () => {
+    const entities = [{ ...dummyEntity(3), type: "wraith" } as unknown as GraveyardEntity];
+    expect(computeHealthScore(entities)).toBe(100);
   });
 });
 
@@ -144,7 +172,7 @@ describe("computeHealthScore — properties", () => {
     );
   });
 
-  it("adding a severity-1 entity reduces score by exactly 2 (unless already at 0)", () => {
+  it("adding a severity-1 tombstone reduces score by exactly 2 (unless the tombstone cap is near)", () => {
     const entityArb: fc.Arbitrary<GraveyardEntity> = fc.record({
       id: fc.string(),
       type: fc.constantFrom(
@@ -164,7 +192,11 @@ describe("computeHealthScore — properties", () => {
     fc.assert(
       fc.property(fc.array(entityArb), (entities) => {
         const originalScore = computeHealthScore(entities);
-        if (originalScore <= 2) {
+        const penaltyOf = { 1: 2, 2: 5, 3: 10 } as const;
+        const tombstonePenalty = entities
+          .filter((e) => e.type === "tombstone")
+          .reduce((sum, e) => sum + penaltyOf[e.severity], 0);
+        if (tombstonePenalty + 2 > 25) {
           return true;
         }
         const withOne = [...entities, dummyEntity(1)];

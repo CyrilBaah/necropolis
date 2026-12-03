@@ -1,4 +1,4 @@
-import type { GraveyardEntity, Severity } from "./types.js";
+import type { EntityType, GraveyardEntity, Severity } from "./types.js";
 
 /**
  * Penalty applied per entity severity level.
@@ -7,15 +7,23 @@ import type { GraveyardEntity, Severity } from "./types.js";
 const PENALTY: Record<Severity, number> = { 1: 2, 2: 5, 3: 10 };
 
 /**
+ * Maximum penalty any single entity type can contribute. With four types,
+ * a score of 0 requires every kind of debt to be severe, so a large repo with
+ * many minor findings of one kind is not scored as a total loss.
+ */
+const PER_TYPE_CAP = 25;
+
+const ENTITY_TYPES: readonly EntityType[] = ["tombstone", "zombie", "ghost", "crypt"];
+
+/**
  * Compute a repository health score from a list of graveyard entities.
  *
- * The score starts at 100 and each entity subtracts a penalty determined by
- * its severity. The result is clamped to [0, 100] and is always an integer.
+ * Each entity contributes a penalty by severity. Penalties are summed per
+ * entity type and each type's total is capped at PER_TYPE_CAP. The score is
+ * `100 - sum(cappedPenalties)`, clamped to [0, 100] as an integer.
  *
- * Score formula: `Math.max(0, Math.min(100, 100 - totalPenalty))`
- *
- * An empty entity list always returns 100.
- * No matter how many entities exist, the score never goes below 0.
+ * An empty entity list always returns 100. Malformed entities and unknown
+ * types are ignored.
  *
  * @param entities - The full list of detected graveyard entities.
  * @returns An integer in the range [0, 100].
@@ -25,14 +33,22 @@ export function computeHealthScore(entities: GraveyardEntity[]): number {
     return 100;
   }
 
-  const totalPenalty = entities.reduce((sum, entity) => {
-    // Guard against malformed objects in the array
+  const perType = new Map<EntityType, number>();
+  for (const entity of entities) {
     if (!entity || typeof entity !== "object") {
-      return sum;
+      continue;
+    }
+    if (!ENTITY_TYPES.includes(entity.type)) {
+      continue;
     }
     const penalty = PENALTY[entity.severity as Severity] ?? 0;
-    return sum + penalty;
-  }, 0);
+    perType.set(entity.type, (perType.get(entity.type) ?? 0) + penalty);
+  }
+
+  let totalPenalty = 0;
+  for (const penalty of perType.values()) {
+    totalPenalty += Math.min(PER_TYPE_CAP, penalty);
+  }
 
   return Math.max(0, Math.min(100, 100 - totalPenalty));
 }

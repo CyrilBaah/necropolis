@@ -129,7 +129,15 @@ export interface PullRequestInfo {
 export interface PackageJson {
   name?: string;
   main?: string;
+  module?: string;
+  types?: string;
+  typings?: string;
+  browser?: unknown;
+  /** A single path, or a map of command name to path. */
+  bin?: string | Record<string, string>;
   exports?: unknown;
+  /** npm scripts; files they run are treated as entry points. */
+  scripts?: Record<string, string>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 }

@@ -139,9 +139,15 @@ Both passes run in a single loop over the file's lines for efficiency.
 
 ```ts
 const PENALTY: Record<1 | 2 | 3, number> = { 1: 2, 2: 5, 3: 10 };
+const PER_TYPE_CAP = 25;
 
 export function computeHealthScore(entities: GraveyardEntity[]): number {
-  const total = entities.reduce((sum, e) => sum + PENALTY[e.severity], 0);
+  const perType = new Map<EntityType, number>();
+  for (const e of entities) {
+    perType.set(e.type, (perType.get(e.type) ?? 0) + PENALTY[e.severity]);
+  }
+  let total = 0;
+  for (const p of perType.values()) total += Math.min(PER_TYPE_CAP, p);
   return Math.max(0, Math.min(100, 100 - total));
 }
 ```
@@ -228,7 +234,7 @@ Each detector test file imports from `fast-check` and verifies:
 | Score is always in `[0, 100]` | `computeHealthScore` |
 | Score is 100 for empty entity list | `computeHealthScore` |
 | Removing any entity never lowers the score | `computeHealthScore` |
-| Adding any severity-1 entity reduces score by exactly 2 (unless already 0) | `computeHealthScore` |
+| Adding a severity-1 entity reduces score by exactly 2 (unless its type is within 2 of the 25-point cap) | `computeHealthScore` |
 | A file imported by at least one other file is never a tombstone | `detectTombstones` |
 | A branch active within 90 days is never a zombie | `detectZombies` |
 | A file with no TODO/FIXME/HACK and no skip calls produces no ghost entities | `detectGhosts` |

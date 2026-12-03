@@ -232,7 +232,7 @@ Create test files using Vitest + fast-check.
 - Score is always in `[0, 100]` for any array of entities.
 - Score is 100 for an empty array.
 - Removing any entity never lowers the score.
-- Adding a severity-1 entity to a score above 2 reduces the score by exactly 2.
+- Adding a severity-1 entity reduces the score by exactly 2, unless its type is within 2 points of the 25-point cap.
 
 ### `tests/scanner/tombstone.test.ts`
 - `detectTombstones` never throws for any array of `SourceFile`-shaped objects.

@@ -31,6 +31,10 @@ export function detectZombies(
     return [];
   }
 
+  if (!(now instanceof Date) || isNaN(now.getTime())) {
+    return [];
+  }
+
   const safeBranches = Array.isArray(branches) ? branches : [];
   const safePRs = Array.isArray(pullRequests) ? pullRequests : [];
 
@@ -118,21 +122,25 @@ export function detectZombies(
 // ---------------------------------------------------------------------------
 
 /**
+ * Git did not exist before April 2005. Any earlier timestamp (including the
+ * Unix epoch, a common default for missing data) is treated as bad data.
+ */
+const EARLIEST_PLAUSIBLE_DATE = Date.UTC(2005, 0, 1);
+
+/**
  * Compute whole days between a date string and `now`.
- * Returns 0 (not negative) if the date is in the future or cannot be parsed.
+ * Returns 0 for missing, unparseable, pre-2005, or future dates, so bad data
+ * never produces a finding.
  */
 function daysSince(isoDate: string, now: Date): number {
-  if (!isoDate) {
+  if (!isoDate || typeof isoDate !== "string") {
     return 0;
   }
-  const then = new Date(isoDate);
-  if (isNaN(then.getTime())) {
+  const then = new Date(isoDate).getTime();
+  if (isNaN(then) || then < EARLIEST_PLAUSIBLE_DATE || then > now.getTime()) {
     return 0;
   }
-  return Math.max(
-    0,
-    Math.floor((now.getTime() - then.getTime()) / 86_400_000)
-  );
+  return Math.floor((now.getTime() - then) / 86_400_000);
 }
 
 /**
