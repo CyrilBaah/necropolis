@@ -196,7 +196,7 @@ interface NpmPackageInfo {
 | 2 | 5 points |
 | 3 | 10 points |
 
-**REQ-6.3** `healthScore = Math.max(0, 100 - totalPenalty)`, then clamped to `[0, 100]` as an integer.
+**REQ-6.3** Penalties are summed per entity type, and each type's total is capped at 25 points. `healthScore = 100 - sum(cappedPenalties)`, clamped to `[0, 100]` as an integer. A score of 0 therefore requires all four kinds of debt to be severe; a large repo with many minor findings of one kind cannot score 0. Entities with an unknown type are ignored.
 
 **REQ-6.4** An empty entity list always yields a score of 100.
 
