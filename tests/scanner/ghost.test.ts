@@ -291,3 +291,15 @@ describe("detectGhosts — properties", () => {
     );
   });
 });
+
+describe("detectGhosts — skipped-test remediation matches the syntax", () => {
+  it("says to drop .skip for it.skip / describe.skip", () => {
+    const [g] = detectGhosts([file("t/a.test.ts", "it.skip('x', () => {})")]);
+    expect(g!.remediation).toBe("Remove .skip from the test at t/a.test.ts:1, or delete it");
+  });
+
+  it("says to drop the x prefix for xit / xdescribe / xtest", () => {
+    const [g] = detectGhosts([file("t/a.test.ts", "xdescribe('x', () => {})")]);
+    expect(g!.remediation).toBe("Change xdescribe to describe at t/a.test.ts:1, or delete the test");
+  });
+});

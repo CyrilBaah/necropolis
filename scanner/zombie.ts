@@ -72,7 +72,7 @@ export function detectZombies(
       ],
       severity,
       epitaph: `Here lies PR #${pr.number}: "${pr.title}" — abandoned ${days} days ago, mid-review.`,
-      remediation: `Close PR #${pr.number} on GitHub`,
+      remediation: `gh pr close ${pr.number} --comment "Closing: no activity for ${days} days. Reopen if still needed."`,
     });
   }
 

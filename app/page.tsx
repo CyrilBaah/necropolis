@@ -302,7 +302,9 @@ export default function Home() {
               exit={{ opacity: 0 }}
               transition={{ duration: reduced ? 0 : 0.25 }}
             >
-              <ErrorBanner code={state.code} resetAt={state.resetAt} onAction={handleErrorAction} />
+              <div className="mx-auto max-w-xl">
+                <ErrorBanner code={state.code} resetAt={state.resetAt} onAction={handleErrorAction} />
+              </div>
             </motion.div>
           )}
 

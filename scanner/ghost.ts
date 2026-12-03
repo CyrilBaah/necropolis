@@ -48,8 +48,14 @@ export function detectGhosts(files: SourceFile[]): GraveyardEntity[] {
       }
 
       // --- Pass 2: skipped tests ---
-      if (SKIP_PATTERN.test(line)) {
+      const skip = SKIP_PATTERN.exec(line);
+      if (skip) {
         const ref = `${path}:${lineNumber}`;
+        const call = skip[1]!;
+        // xit/xtest/xdescribe drop the "x"; it.skip/test.skip/describe.skip drop ".skip".
+        const remediation = call.startsWith("x")
+          ? `Change ${call} to ${call === "xtest" ? "test" : call.slice(1)} at ${ref}, or delete the test`
+          : `Remove .skip from the test at ${ref}, or delete it`;
         entities.push({
           id: entityId("ghost", ref),
           type: "ghost",
@@ -62,7 +68,7 @@ export function detectGhosts(files: SourceFile[]): GraveyardEntity[] {
           ],
           severity: 2,
           epitaph: `Here lies ${ref} — a test that never ran and never will.`,
-          remediation: `Remove .skip from the test at ${ref}, or delete it`,
+          remediation,
         });
       }
     }

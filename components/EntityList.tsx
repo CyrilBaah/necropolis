@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { EntityType, GraveyardEntity } from "../scanner/types";
-import { groupGraves, groupView } from "../lib/ui/graveyard";
+import { formatEvidenceValue, groupGraves, groupView } from "../lib/ui/graveyard";
 
 interface EntityListProps {
   entities: GraveyardEntity[];
@@ -163,7 +163,7 @@ function Grave({
             <div key={ev.label} className="contents">
               <dt className="text-muted">{ev.label}</dt>
               <dd className="truncate text-white/70" title={ev.value}>
-                {ev.value}
+                {formatEvidenceValue(ev.value)}
               </dd>
             </div>
           ))}
@@ -171,7 +171,10 @@ function Grave({
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded bg-near-black px-2 py-1 font-mono text-xs text-white/80" title={entity.remediation}>
+        <code
+          className="w-full truncate rounded bg-near-black px-2 py-1 font-mono text-xs text-white/80 sm:w-auto sm:min-w-0 sm:flex-1"
+          title={entity.remediation}
+        >
           {entity.remediation}
         </code>
         <button

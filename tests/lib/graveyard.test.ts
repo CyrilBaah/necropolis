@@ -5,6 +5,7 @@ import {
   caretakerLine,
   daysInactive,
   describeError,
+  formatEvidenceValue,
   groupView,
   groupGraves,
   pickWorst,
@@ -272,5 +273,18 @@ describe("pickWorst — mixes types", () => {
         return graves.filter((g) => !pickedIds.has(g.id)).every((g) => picked.length < n || g.severity <= minPicked);
       })
     );
+  });
+});
+
+describe("formatEvidenceValue", () => {
+  it("shows ISO timestamps as a plain date", () => {
+    expect(formatEvidenceValue("2025-12-01T16:16:43Z")).toBe("2025-12-01");
+    expect(formatEvidenceValue("2025-12-01T16:16:43.000Z")).toBe("2025-12-01");
+  });
+
+  it("leaves everything else alone", () => {
+    for (const v of ["367", "^7.10.4", "2025-12-01", "update to eslint 9", ""]) {
+      expect(formatEvidenceValue(v)).toBe(v);
+    }
   });
 });

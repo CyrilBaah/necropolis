@@ -283,3 +283,12 @@ describe("detectZombies — bad dates", () => {
     );
   });
 });
+
+describe("detectZombies — copy-pasteable remediation", () => {
+  it("a zombie PR's fix is a runnable gh command", () => {
+    const [grave] = detectZombies([], [pr(42, "old idea", 200, "feature/old")], NOW);
+    expect(grave!.remediation).toBe(
+      'gh pr close 42 --comment "Closing: no activity for 200 days. Reopen if still needed."'
+    );
+  });
+});
