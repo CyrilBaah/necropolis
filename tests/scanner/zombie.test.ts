@@ -228,3 +228,58 @@ describe("detectZombies", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Accuracy: bad dates
+// ---------------------------------------------------------------------------
+
+describe("detectZombies — bad dates", () => {
+  const bad = (lastCommitDate: string): BranchInfo => ({
+    name: "feature/x",
+    lastCommitDate,
+    isDefault: false,
+  });
+
+  it("ignores a branch dated in the future", () => {
+    expect(detectZombies([bad("2030-01-01T00:00:00Z")], [], NOW)).toEqual([]);
+  });
+
+  it("ignores epoch-zero dates", () => {
+    expect(detectZombies([bad("1970-01-01T00:00:00Z")], [], NOW)).toEqual([]);
+  });
+
+  it("ignores dates before git existed (pre-2005)", () => {
+    expect(detectZombies([bad("1999-12-31T00:00:00Z")], [], NOW)).toEqual([]);
+  });
+
+  it("ignores empty and unparseable dates", () => {
+    expect(detectZombies([bad(""), bad("not a date")], [], NOW)).toEqual([]);
+  });
+
+  it("ignores a PR with an epoch-zero activity date", () => {
+    const p: PullRequestInfo = {
+      number: 1,
+      title: "old",
+      state: "open",
+      lastActivityDate: "1970-01-01T00:00:00Z",
+      headRef: "feature/x",
+    };
+    expect(detectZombies([], [p], NOW)).toEqual([]);
+  });
+
+  it("returns [] when now is an invalid date", () => {
+    expect(detectZombies([branch("feature/old", 400)], [], new Date("nope"))).toEqual([]);
+  });
+
+  it("property: days inactive in evidence is never negative or NaN", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -1e12, max: 4e12 }), (ms) => {
+        const result = detectZombies([bad(new Date(ms).toISOString())], [], NOW);
+        return result.every((e) => {
+          const d = Number(e.evidence.find((x) => x.label === "Days inactive")?.value);
+          return Number.isFinite(d) && d >= 90;
+        });
+      })
+    );
+  });
+});
