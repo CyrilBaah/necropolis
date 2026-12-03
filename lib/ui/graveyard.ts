@@ -7,25 +7,92 @@ import type { EntityType, GraveyardEntity, ScanResult } from "../../scanner/type
 
 export const TYPE_ORDER: readonly EntityType[] = ["tombstone", "zombie", "ghost", "crypt"];
 
-/** Severity descending, then type order, then ref, so the order is stable. */
+/** Days inactive from a zombie's evidence; 0 when absent or unparseable. */
+export function daysInactive(e: GraveyardEntity): number {
+  const raw = e.evidence.find((x) => x.label === "Days inactive")?.value;
+  const days = Number(raw);
+  return Number.isFinite(days) ? days : 0;
+}
+
+/**
+ * Severity descending, then oldest first (zombies), then type order, then ref,
+ * so the order is stable.
+ */
 export function compareGraves(a: GraveyardEntity, b: GraveyardEntity): number {
   return (
     b.severity - a.severity ||
+    daysInactive(b) - daysInactive(a) ||
     TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) ||
     a.ref.localeCompare(b.ref)
   );
 }
 
-/** The `n` worst graves that have not been banished yet. */
+/**
+ * The `n` worst graves that have not been banished yet. Within the same
+ * severity, types take turns, so one noisy type (e.g. 50 stale PRs) can't
+ * fill every slot while other kinds of debt wait.
+ */
 export function pickWorst(
   entities: GraveyardEntity[],
   banished: ReadonlySet<string>,
   n = 3
 ): GraveyardEntity[] {
-  return entities
-    .filter((e) => !banished.has(e.id))
-    .sort(compareGraves)
-    .slice(0, n);
+  const alive = entities.filter((e) => !banished.has(e.id)).sort(compareGraves);
+  // Rank of each grave within its own type (0 = worst of its type).
+  const rankInType = new Map<string, number>();
+  const seen = new Map<EntityType, number>();
+  for (const e of alive) {
+    const r = seen.get(e.type) ?? 0;
+    rankInType.set(e.id, r);
+    seen.set(e.type, r + 1);
+  }
+  return alive
+    .map((e, i) => ({ e, i }))
+    .sort(
+      (x, y) =>
+        y.e.severity - x.e.severity ||
+        rankInType.get(x.e.id)! - rankInType.get(y.e.id)! ||
+        x.i - y.i
+    )
+    .slice(0, Math.max(0, n))
+    .map((x) => x.e);
+}
+
+// ---------------------------------------------------------------------------
+// Group display
+// ---------------------------------------------------------------------------
+
+/** How many graves of each type to show before summarising the rest. */
+export const VISIBLE_PER_TYPE: Record<EntityType, number> = {
+  tombstone: 5,
+  zombie: 10,
+  ghost: 5,
+  crypt: 5,
+};
+
+export interface GroupView {
+  shown: GraveyardEntity[];
+  hiddenCount: number;
+  /** e.g. "and 40 more restless souls"; null when nothing is hidden. */
+  summary: string | null;
+}
+
+/**
+ * Which graves of one type to show. Zombies show the 10 oldest and summarise
+ * the rest as restless souls; other types show 5 and offer the rest.
+ * `graves` must already be sorted worst/oldest first.
+ */
+export function groupView(type: EntityType, graves: GraveyardEntity[], expanded: boolean): GroupView {
+  const limit = VISIBLE_PER_TYPE[type];
+  if (expanded || graves.length <= limit) {
+    return { shown: graves, hiddenCount: 0, summary: null };
+  }
+  const hiddenCount = graves.length - limit;
+  const summary =
+    type === "zombie"
+      ? `and ${hiddenCount} more restless ${hiddenCount === 1 ? "soul" : "souls"}`
+      : `and ${hiddenCount} more`;
+  return { shown: graves.slice(0, limit), hiddenCount, summary };
 }
 
 /** Entities grouped by type in TYPE_ORDER, each group sorted worst first. */

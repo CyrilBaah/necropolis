@@ -63,3 +63,26 @@ describe("scanRepo", () => {
     expect(result.repo.repo).toBe("react");
   });
 });
+
+describe("scanRepo — detector wiring", () => {
+  it("runs the ghost detector on every fetched file", async () => {
+    const { vi } = await import("vitest");
+    const cache = await import("../../lib/github/demo-cache.js");
+    const spy = vi.spyOn(cache, "fetchRepoDataWithCache").mockResolvedValue({
+      files: [
+        { path: "src/a.ts", content: "// TODO: finish this" },
+        { path: "test/a.test.js", content: "it.skip('later', () => {})" },
+        { path: "lib/b.js", content: "fetch('/todo.txt')" },
+      ],
+      branches: [],
+      pullRequests: [],
+      packageJson: null,
+      npmInfos: [],
+      truncated: false,
+    });
+    const result = await scanRepo({ repoUrl: "https://github.com/o/r" });
+    spy.mockRestore();
+    const ghosts = result.entities.filter((e) => e.type === "ghost").map((e) => e.ref).sort();
+    expect(ghosts).toEqual(["src/a.ts", "test/a.test.js:1"]);
+  });
+});

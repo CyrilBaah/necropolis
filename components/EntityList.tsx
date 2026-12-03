@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { EntityType, GraveyardEntity } from "../scanner/types";
-import { groupGraves } from "../lib/ui/graveyard";
+import { groupGraves, groupView } from "../lib/ui/graveyard";
 
 interface EntityListProps {
   entities: GraveyardEntity[];
@@ -28,8 +28,6 @@ const SEVERITY: Record<1 | 2 | 3, { label: string; color: string }> = {
   3: { label: "critical", color: "#5aad5a" },
 };
 
-const INITIAL_VISIBLE = 5;
-
 export function EntityList({ entities, banished, marked, onExorcise, onCopy }: EntityListProps) {
   const groups = groupGraves(entities);
   const [expanded, setExpanded] = useState<Partial<Record<EntityType, boolean>>>({});
@@ -39,9 +37,8 @@ export function EntityList({ entities, banished, marked, onExorcise, onCopy }: E
       {groups.map(({ type, graves }) => {
         const meta = TYPE_META[type];
         const alive = graves.filter((g) => !banished.has(g.id));
-        const showAll = expanded[type] ?? false;
-        const visible = showAll ? alive : alive.slice(0, INITIAL_VISIBLE);
-        const hidden = alive.length - visible.length;
+        const view = groupView(type, alive, expanded[type] ?? false);
+        const visible = view.shown;
 
         return (
           <section key={type} aria-labelledby={`group-${type}`}>
@@ -77,14 +74,17 @@ export function EntityList({ entities, banished, marked, onExorcise, onCopy }: E
               </ul>
             )}
 
-            {hidden > 0 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((e) => ({ ...e, [type]: true }))}
-                className="mt-3 font-body text-sm text-moonlight underline underline-offset-2 hover:text-white"
-              >
-                Show {hidden} more {meta.label.toLowerCase()}
-              </button>
+            {view.summary && (
+              <p className="mt-3 font-body text-sm text-muted">
+                <span className="italic">{view.summary}.</span>{" "}
+                <button
+                  type="button"
+                  onClick={() => setExpanded((e) => ({ ...e, [type]: true }))}
+                  className="text-moonlight underline underline-offset-2 hover:text-white"
+                >
+                  Show all {alive.length}
+                </button>
+              </p>
             )}
           </section>
         );

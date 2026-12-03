@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
 import {
+  VISIBLE_PER_TYPE,
   caretakerLine,
+  daysInactive,
   describeError,
+  groupView,
   groupGraves,
   pickWorst,
   primaryAction,
@@ -184,5 +187,85 @@ describe("waitPhrase", () => {
     expect(waitPhrase("garbage", now)).toBe("wait up to an hour");
     expect(waitPhrase("2025-12-31T23:00:00Z", now)).toBe("wait a minute");
     expect(waitPhrase("2026-01-01T05:00:00Z", now)).toBe("wait up to an hour");
+  });
+});
+
+function zombie(id: string, days: number, severity: 1 | 2 | 3 = 1): GraveyardEntity {
+  return { ...grave(id, severity, "zombie"), evidence: [{ label: "Days inactive", value: String(days) }] };
+}
+
+describe("groupView", () => {
+  it("shows the 10 oldest zombies and summarises the rest", () => {
+    const zombies = Array.from({ length: 50 }, (_, i) => zombie(`pr${i}`, 100 + i));
+    const sorted = groupGraves(zombies)[0]!.graves;
+    const view = groupView("zombie", sorted, false);
+    expect(view.shown).toHaveLength(10);
+    expect(view.shown[0]!.id).toBe("pr49");
+    expect(view.shown.map(daysInactive)).toEqual([149, 148, 147, 146, 145, 144, 143, 142, 141, 140]);
+    expect(view.summary).toBe("and 40 more restless souls");
+  });
+
+  it("uses the singular for one hidden zombie and nothing when all fit", () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => zombie(`z${i}`, 100 + i));
+    expect(groupView("zombie", eleven, false).summary).toBe("and 1 more restless soul");
+    expect(groupView("zombie", eleven.slice(0, 10), false).summary).toBeNull();
+    expect(groupView("zombie", eleven, true).shown).toHaveLength(11);
+  });
+
+  it("property: shown + hidden always equals the group size, and shown never exceeds the limit unless expanded", () => {
+    const type = fc.constantFrom("tombstone" as const, "zombie" as const, "ghost" as const, "crypt" as const);
+    fc.assert(
+      fc.property(type, fc.nat(80), fc.boolean(), (t, count, expanded) => {
+        const graves = Array.from({ length: count }, (_, i) => grave(`g${i}`, 1, t));
+        const view = groupView(t, graves, expanded);
+        const limitOk = expanded || view.shown.length <= VISIBLE_PER_TYPE[t];
+        return view.shown.length + view.hiddenCount === count && limitOk && (view.hiddenCount === 0) === (view.summary === null);
+      })
+    );
+  });
+
+  it("property: zombies are shown oldest first within a severity", () => {
+    fc.assert(
+      fc.property(fc.array(fc.integer({ min: 90, max: 2000 }), { maxLength: 40 }), (days) => {
+        const graves = groupGraves(days.map((d, i) => zombie(`z${i}`, d)))[0]?.graves ?? [];
+        const shown = groupView("zombie", graves, false).shown.map(daysInactive);
+        return shown.every((d, i) => i === 0 || shown[i - 1]! >= d);
+      })
+    );
+  });
+});
+
+describe("pickWorst — mixes types", () => {
+  it("does not let one type fill every slot at the same severity", () => {
+    const graves = [
+      ...Array.from({ length: 20 }, (_, i) => zombie(`z${i}`, 400 + i, 3)),
+      grave("crypt1", 3, "crypt"),
+      grave("ghost1", 3, "ghost"),
+    ];
+    expect(pickWorst(graves, new Set()).map((g) => g.type).sort()).toEqual(["crypt", "ghost", "zombie"]);
+  });
+
+  it("still prefers higher severity over variety", () => {
+    const graves = [zombie("z1", 400, 3), zombie("z2", 500, 3), grave("c1", 1, "crypt")];
+    expect(pickWorst(graves, new Set(), 2).map((g) => g.id)).toEqual(["z2", "z1"]);
+  });
+
+  it("property: every picked grave is at least as severe as every unpicked one", () => {
+    const arb = fc.array(
+      fc.record({
+        severity: fc.constantFrom(1 as const, 2 as const, 3 as const),
+        type: fc.constantFrom("tombstone" as const, "zombie" as const, "ghost" as const, "crypt" as const),
+      }),
+      { maxLength: 30 }
+    );
+    fc.assert(
+      fc.property(arb, fc.nat(6), (items, n) => {
+        const graves = items.map((it, i) => grave(`g${i}`, it.severity, it.type));
+        const picked = pickWorst(graves, new Set(), n);
+        const pickedIds = new Set(picked.map((g) => g.id));
+        const minPicked = Math.min(...picked.map((g) => g.severity));
+        return graves.filter((g) => !pickedIds.has(g.id)).every((g) => picked.length < n || g.severity <= minPicked);
+      })
+    );
   });
 });

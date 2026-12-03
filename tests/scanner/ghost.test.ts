@@ -268,3 +268,26 @@ describe("detectGhosts — only real comments count", () => {
     ]);
   });
 });
+
+describe("detectGhosts — properties", () => {
+  const marker = fc.constantFrom("TODO", "FIXME", "HACK");
+  const words = fc.stringMatching(/^[a-z ]{0,30}$/);
+
+  it("property: a marker in a // or /* comment is always found", () => {
+    fc.assert(
+      fc.property(marker, words, fc.boolean(), (m, text, block) => {
+        const line = block ? `/* ${m}: ${text} */` : `const x = 1; // ${m}: ${text}`;
+        return detectGhosts([file("src/x.ts", line)]).length === 1;
+      })
+    );
+  });
+
+  it("property: a marker only inside a string literal is never found", () => {
+    fc.assert(
+      fc.property(marker, words, fc.constantFrom("'", '"', "`"), (m, text, q) => {
+        const line = `request.get(${q}/${m.toLowerCase()}/${text}${q});`;
+        return detectGhosts([file("src/x.ts", line)]).length === 0;
+      })
+    );
+  });
+});

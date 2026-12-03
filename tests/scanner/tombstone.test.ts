@@ -471,3 +471,124 @@ describe("detectTombstones — real-repo false positives", () => {
     expect(refsOf(files)).toEqual([]);
   });
 });
+
+describe("detectTombstones — CommonJS precision", () => {
+  it("counts only the property read from require('./x').prop", () => {
+    const files = [
+      file("lib/utils.js", "exports.used = 1;\nexports.unused = 2;"),
+      file("lib/app.js", "var used = require('./utils').used;"),
+      file("index.js", "module.exports = require('./lib/app');"),
+    ];
+    expect(refsOf(files)).toEqual(["lib/utils.js:unused"]);
+  });
+
+  it("counts destructured requires", () => {
+    const files = [
+      file("lib/utils.js", "exports.a = 1;\nexports.b = 2;\nexports.c = 3;"),
+      file("index.js", "const { a, b: renamed } = require('./lib/utils');"),
+    ];
+    expect(refsOf(files)).toEqual(["lib/utils.js:c"]);
+  });
+
+  it("counts property reads on a required binding", () => {
+    const files = [
+      file("lib/utils.js", "exports.a = 1;\nexports.b = 2;"),
+      file("index.js", "var utils = require('./lib/utils');\nutils.a();"),
+    ];
+    expect(refsOf(files)).toEqual(["lib/utils.js:b"]);
+  });
+
+  it("treats a binding passed around whole as using every export", () => {
+    const files = [
+      file("lib/utils.js", "exports.a = 1;\nexports.b = 2;"),
+      file("index.js", "var utils = require('./lib/utils');\nregister(utils);"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag a CommonJS export its own module uses via exports.name", () => {
+    // Mirrors express lib/utils.js: compileETag returns exports.etag.
+    const files = [
+      file(
+        "lib/utils.js",
+        "exports.etag = gen();\nexports.compileETag = function (v) { return v ? exports.etag : null; };"
+      ),
+      file("index.js", "var compileETag = require('./lib/utils').compileETag;"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("gives CommonJS dead exports a CommonJS remediation", () => {
+    const files = [
+      file("lib/utils.js", "exports.used = 1;\nexports.unused = 2;"),
+      file("index.js", "var used = require('./lib/utils').used;"),
+    ];
+    const [grave] = detectTombstones(files, null);
+    expect(grave!.remediation).toContain("exports.unused");
+  });
+});
+
+describe("detectTombstones — tests are not evidence of use", () => {
+  it("flags a source file that only tests import", () => {
+    const files = [
+      file("src/legacy.ts", "export const old = 1;"),
+      file("src/old.test.ts", 'import { old } from "./legacy";'),
+      file("tests/legacy.spec.ts", 'import { old } from "../src/legacy";'),
+    ];
+    const result = detectTombstones(files, null);
+    expect(result.map((e) => e.ref)).toEqual(["src/legacy.ts"]);
+    expect(result[0]!.evidence).toContainEqual({ label: "Imported by", value: "tests only (2 files)" });
+  });
+
+  it("flags an export that only tests import", () => {
+    const files = [
+      file("src/util.ts", "export function used() {}\nexport function testOnly() {}"),
+      file("src/main.ts", 'import { used } from "./util";'),
+      file("src/util.test.ts", 'import { testOnly, used } from "./util";'),
+    ];
+    expect(refsOf(files)).toEqual(["src/util.ts:testOnly"]);
+  });
+});
+
+describe("detectTombstones — properties", () => {
+  const name = fc.stringMatching(/^[a-z]{3,8}$/).filter(
+    (s) => !["index", "main", "app", "test", "tests", "page", "route", "layout", "proxy"].includes(s)
+  );
+
+  it("property: a file required by a non-test source file is never a dead file", () => {
+    fc.assert(
+      fc.property(fc.uniqueArray(name, { minLength: 2, maxLength: 6 }), (names) => {
+        // Chain: index -> names[0] -> names[1] -> ... ; every file is reachable.
+        const files: SourceFile[] = [file("index.js", `require('./lib/${names[0]}');`)];
+        names.forEach((n, i) => {
+          const next = names[i + 1];
+          files.push(file(`lib/${n}.js`, next ? `require('./${next}');` : "module.exports = 1;"));
+        });
+        return detectTombstones(files, null).every((e) => e.evidence.every((x) => x.value !== "Dead file"));
+      })
+    );
+  });
+
+  it("property: an unreferenced source file is always flagged, wherever tests point", () => {
+    fc.assert(
+      fc.property(name, fc.boolean(), (n, testImportsIt) => {
+        const files: SourceFile[] = [
+          file(`src/${n}.ts`, "export const x = 1;"),
+          file("src/index.ts", "export const y = 1;"),
+        ];
+        if (testImportsIt) files.push(file(`tests/${n}.test.ts`, `import { x } from "../src/${n}";`));
+        return detectTombstones(files, null).some((e) => e.ref === `src/${n}.ts`);
+      })
+    );
+  });
+
+  it("property: excluded locations never produce graves", () => {
+    const dir = fc.constantFrom("test", "tests", "examples", "example", "benchmarks", "bench", "docs", "__tests__", "fixtures");
+    fc.assert(
+      fc.property(dir, name, (d, n) => {
+        const files = [file(`${d}/${n}.js`, "exports.x = 1;"), file(`${d}/sub/${n}.ts`, "export const y = 1;")];
+        return detectTombstones(files, null).length === 0;
+      })
+    );
+  });
+});
