@@ -86,3 +86,46 @@ describe("scanRepo — detector wiring", () => {
     expect(ghosts).toEqual(["src/a.ts", "test/a.test.js:1"]);
   });
 });
+
+describe("scanRepo — failures are never reported as a clean graveyard", () => {
+  async function scanWith(rejection: unknown) {
+    const { vi } = await import("vitest");
+    const cache = await import("../../lib/github/demo-cache.js");
+    const spy = vi.spyOn(cache, "fetchRepoDataWithCache").mockRejectedValue(rejection);
+    try {
+      return await scanRepo({ repoUrl: "https://github.com/o/r" });
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("throws ScanFailedError when GitHub returns a server error", async () => {
+    const { GitHubApiError, ScanFailedError } = await import("../../scanner/errors.js");
+    await expect(scanWith(new GitHubApiError(502, "Bad Gateway", "https://api.github.com/x"))).rejects.toBeInstanceOf(
+      ScanFailedError
+    );
+  });
+
+  it("throws ScanFailedError on a network failure", async () => {
+    const { ScanFailedError } = await import("../../scanner/errors.js");
+    await expect(scanWith(new TypeError("fetch failed"))).rejects.toBeInstanceOf(ScanFailedError);
+  });
+
+  it("keeps the original error as the cause", async () => {
+    const cause = new TypeError("fetch failed");
+    await expect(scanWith(cause)).rejects.toMatchObject({ name: "ScanFailedError", cause });
+  });
+
+  it("returns an empty graveyard for an empty repository (GitHub 409)", async () => {
+    const { GitHubApiError } = await import("../../scanner/errors.js");
+    const result = await scanWith(new GitHubApiError(409, "Conflict", "https://api.github.com/x"));
+    expect(result.entities).toEqual([]);
+    expect(result.healthScore).toBe(100);
+  });
+
+  it("still rethrows rate-limit and not-found errors unchanged", async () => {
+    const { RateLimitError, RepoNotFoundError } = await import("../../scanner/errors.js");
+    await expect(scanWith(new RateLimitError(null))).rejects.toBeInstanceOf(RateLimitError);
+    await expect(scanWith(new RepoNotFoundError("o", "r"))).rejects.toBeInstanceOf(RepoNotFoundError);
+  });
+});

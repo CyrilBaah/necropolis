@@ -4,7 +4,7 @@ import { detectZombies } from "./zombie.js";
 import { detectGhosts } from "./ghost.js";
 import { detectCrypts } from "./crypt.js";
 import { computeHealthScore } from "./health.js";
-import { InvalidRepoUrlError } from "./errors.js";
+import { InvalidRepoUrlError, ScanFailedError } from "./errors.js";
 import type { ScanInput, ScanResult, RepoMeta } from "./types.js";
 
 /**
@@ -83,8 +83,6 @@ export async function scanRepo(input: ScanInput): Promise<ScanResult> {
     // thrown above and won't reach this catch. The other two come from the
     // fetcher.
     //
-    // Any other error (e.g., fetch network failure, JSON parse failure) is
-    // treated as a domain error — return an empty, healthy result (REQ-10.1).
     if (
       err instanceof Error &&
       (err.name === "RepoNotFoundError" || err.name === "RateLimitError")
@@ -92,7 +90,16 @@ export async function scanRepo(input: ScanInput): Promise<ScanResult> {
       throw err;
     }
 
-    // Domain error: return a valid but empty result.
+    // GitHub answers 409 for a repository with no commits: a genuinely empty
+    // graveyard (REQ-10.1). Anything else (server error, network failure,
+    // unreadable response) means the scan did not finish, and must never be
+    // reported as a clean, healthy repo.
+    const isEmptyRepo =
+      err instanceof Error && err.name === "GitHubApiError" && (err as { status?: number }).status === 409;
+    if (!isEmptyRepo) {
+      throw new ScanFailedError(owner, repo, err);
+    }
+
     return {
       repo: repoMeta,
       entities: [],

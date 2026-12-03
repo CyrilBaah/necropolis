@@ -1,4 +1,4 @@
-import { RateLimitError, RepoNotFoundError } from "../../scanner/errors.js";
+import { GitHubApiError, RateLimitError, RepoNotFoundError } from "../../scanner/errors.js";
 
 /**
  * Make an authenticated GET request to the GitHub REST API.
@@ -9,7 +9,7 @@ import { RateLimitError, RepoNotFoundError } from "../../scanner/errors.js";
  *   Throws `RateLimitError` immediately when the header is "0".
  * - Throws `RepoNotFoundError` on HTTP 404.
  * - Returns parsed JSON for any 2xx response.
- * - Throws a plain `Error` for any other non-OK status.
+ * - Throws `GitHubApiError` (with the status) for any other non-OK status.
  *
  * @param path - Absolute GitHub API path, e.g. "/repos/owner/repo/branches".
  * @param token - Optional personal access token.
@@ -17,7 +17,7 @@ import { RateLimitError, RepoNotFoundError } from "../../scanner/errors.js";
  *
  * @throws {RateLimitError} When `X-RateLimit-Remaining` is "0".
  * @throws {RepoNotFoundError} When the API returns HTTP 404.
- * @throws {Error} For any other non-OK HTTP status.
+ * @throws {GitHubApiError} For any other non-OK HTTP status.
  */
 export async function githubGet(
   path: string,
@@ -52,9 +52,7 @@ export async function githubGet(
   }
 
   if (!response.ok) {
-    throw new Error(
-      `GitHub API request failed: ${response.status} ${response.statusText} (${url})`
-    );
+    throw new GitHubApiError(response.status, response.statusText, url);
   }
 
   return response.json();

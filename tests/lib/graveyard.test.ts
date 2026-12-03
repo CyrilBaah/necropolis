@@ -148,7 +148,7 @@ describe("caretakerLine", () => {
 });
 
 describe("describeError", () => {
-  const codes: ErrorCode[] = ["INVALID_URL", "NOT_FOUND", "RATE_LIMIT", "NETWORK", "INTERNAL"];
+  const codes: ErrorCode[] = ["INVALID_URL", "NOT_FOUND", "RATE_LIMIT", "UPSTREAM", "NETWORK", "INTERNAL"];
 
   it("every error says how to fix it and offers an action", () => {
     for (const code of codes) {
@@ -171,6 +171,11 @@ describe("describeError", () => {
     const copy = describeError("RATE_LIMIT", { resetAt: "2026-01-01T00:12:00Z", now });
     expect(copy.fix).toContain("wait about 12 minutes");
     expect(copy.actions[0]).toBe("add-token");
+  });
+
+  it("an interrupted scan offers a retry first", () => {
+    expect(describeError("UPSTREAM").actions[0]).toBe("retry");
+    expect(toErrorCode("UPSTREAM")).toBe("UPSTREAM");
   });
 
   it("maps unknown codes to INTERNAL", () => {

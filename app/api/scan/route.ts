@@ -55,6 +55,17 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (err.name === "ScanFailedError") {
+        console.error("[scan] Scan failed:", err.cause ?? err);
+        return NextResponse.json(
+          {
+            error: "UPSTREAM",
+            message: "GitHub stopped answering before the scan finished. Try again in a moment.",
+          },
+          { status: 502 }
+        );
+      }
+
       if (err.name === "RateLimitError") {
         // Send the reset time as ISO so the browser can show it in the
         // viewer's own time zone.

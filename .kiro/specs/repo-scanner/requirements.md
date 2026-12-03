@@ -245,12 +245,13 @@ interface NpmPackageInfo {
 
 ### REQ-10 Error handling
 
-**REQ-10.1** `scanRepo` never throws for domain errors. It returns a `ScanResult` with an empty entity list and a `healthScore` of 100 when the repo is empty or returns no usable data.
+**REQ-10.1** `scanRepo` returns a `ScanResult` with an empty entity list and a `healthScore` of 100 only when the repository is genuinely empty (GitHub returns 409 for a repo with no commits). Any other failure (GitHub server error, network failure, unreadable response) throws `ScanFailedError` with the original error as `cause`: a scan that did not finish must never be reported as a clean graveyard.
 
 **REQ-10.2** The following errors are thrown (not swallowed) because they represent caller mistakes, not runtime failures:
 - `InvalidRepoUrlError` — the URL is not a valid `github.com` repo URL.
 - `RepoNotFoundError` — the GitHub API returns 404.
 - `RateLimitError` — the rate limit is exhausted (includes reset time).
+- `ScanFailedError` — the scan could not finish (see REQ-10.1). Shown to the user as a retryable error, never as an empty result.
 
 **REQ-10.3** Each detector function never throws. If given empty, `null`, or structurally malformed input, it returns an empty array.
 

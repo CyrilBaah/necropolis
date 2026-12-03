@@ -176,6 +176,7 @@ export type ErrorCode =
   | "INVALID_URL"
   | "NOT_FOUND"
   | "RATE_LIMIT"
+  | "UPSTREAM"
   | "NETWORK"
   | "INTERNAL";
 
@@ -192,7 +193,7 @@ export interface ErrorCopy {
 
 /** Map an API error code (unknown codes count as INTERNAL) to a known code. */
 export function toErrorCode(code: unknown): ErrorCode {
-  const known: ErrorCode[] = ["INVALID_URL", "NOT_FOUND", "RATE_LIMIT", "NETWORK", "INTERNAL"];
+  const known: ErrorCode[] = ["INVALID_URL", "NOT_FOUND", "RATE_LIMIT", "UPSTREAM", "NETWORK", "INTERNAL"];
   return known.includes(code as ErrorCode) ? (code as ErrorCode) : "INTERNAL";
 }
 
@@ -225,6 +226,12 @@ export function describeError(
         title: "GitHub's gatekeeper has stopped answering for now.",
         fix: `Add a personal access token to keep digging, or ${waitPhrase(opts.resetAt, opts.now)}.`,
         actions: ["add-token", "try-demo"],
+      };
+    case "UPSTREAM":
+      return {
+        title: "The dig was interrupted. GitHub stopped answering halfway down.",
+        fix: "Nothing was scored, so nothing here is wrong yet. Try again in a moment; the demo graveyards work meanwhile.",
+        actions: ["retry", "try-demo"],
       };
     case "NETWORK":
       return {

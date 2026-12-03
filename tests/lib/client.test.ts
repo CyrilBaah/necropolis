@@ -220,3 +220,13 @@ describe("githubGet — other errors", () => {
     expect(url).toBe("https://api.github.com/repos/owner/repo/branches");
   });
 });
+
+describe("githubGet — typed HTTP errors", () => {
+  it("throws GitHubApiError carrying the status for other non-OK responses", async () => {
+    const { GitHubApiError } = await import("../../scanner/errors.js");
+    vi.stubGlobal("fetch", makeFetch({ status: 502, ok: false }));
+    const err = await githubGet("/repos/owner/repo").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubApiError);
+    expect((err as InstanceType<typeof GitHubApiError>).status).toBe(502);
+  });
+});

@@ -69,3 +69,39 @@ export class RateLimitError extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
+
+/**
+ * Thrown by the GitHub client for any non-OK response other than 404 or an
+ * exhausted rate limit. Carries the HTTP status so callers can tell an empty
+ * repository (409) from a real failure.
+ */
+export class GitHubApiError extends Error {
+  readonly status: number;
+  readonly url: string;
+
+  constructor(status: number, statusText: string, url: string) {
+    super(`GitHub API request failed: ${status} ${statusText} (${url})`);
+    this.name = "GitHubApiError";
+    this.status = status;
+    this.url = url;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+/**
+ * Thrown by scanRepo when the scan could not finish (GitHub server error,
+ * network failure, unreadable response). A failed scan must never be shown as
+ * a clean graveyard, so this is an error, not an empty result.
+ */
+export class ScanFailedError extends Error {
+  readonly owner: string;
+  readonly repo: string;
+
+  constructor(owner: string, repo: string, cause: unknown) {
+    super(`Scanning ${owner}/${repo} failed before it finished.`, { cause });
+    this.name = "ScanFailedError";
+    this.owner = owner;
+    this.repo = repo;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
