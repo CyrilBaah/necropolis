@@ -190,3 +190,250 @@ describe("detectTombstones", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Accuracy: false-positive guards
+// ---------------------------------------------------------------------------
+
+function refsOf(files: SourceFile[], pkg: Parameters<typeof detectTombstones>[1] = null): string[] {
+  return detectTombstones(files, pkg).map((e) => e.ref);
+}
+
+describe("detectTombstones — framework entry points", () => {
+  it("does not flag Next.js App Router convention files", () => {
+    const files = [
+      file("app/page.tsx", "export default function Page() {}"),
+      file("app/layout.tsx", "export const metadata = {};\nexport default function L() {}"),
+      file("app/api/scan/route.ts", "export async function POST() {}"),
+      file("app/blog/[slug]/page.tsx", "export default function P() {}"),
+      file("app/loading.tsx", "export default function L() {}"),
+      file("app/error.tsx", "export default function E() {}"),
+      file("app/global-error.tsx", "export default function G() {}"),
+      file("app/not-found.tsx", "export default function N() {}"),
+      file("app/template.tsx", "export default function T() {}"),
+      file("app/@modal/default.tsx", "export default function D() {}"),
+      file("app/sitemap.ts", "export default function s() {}"),
+      file("app/robots.ts", "export default function r() {}"),
+      file("app/opengraph-image.tsx", "export default function o() {}"),
+      file("src/app/page.tsx", "export default function Page() {}"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag Next.js Pages Router files", () => {
+    const files = [
+      file("pages/about.tsx", "export default function About() {}"),
+      file("pages/api/hello.ts", "export default function handler() {}"),
+      file("src/pages/blog/[id].tsx", "export default function B() {}"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag middleware, proxy, or instrumentation files", () => {
+    const files = [
+      file("middleware.ts", "export function middleware() {}"),
+      file("src/proxy.ts", "export function proxy() {}"),
+      file("instrumentation.ts", "export function register() {}"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("still flags a non-convention file inside app/ that nothing imports", () => {
+    const files = [
+      file("app/page.tsx", "export default function Page() {}"),
+      file("app/components/Unused.tsx", "export function Unused() {}"),
+    ];
+    expect(refsOf(files)).toEqual(["app/components/Unused.tsx"]);
+  });
+});
+
+describe("detectTombstones — package.json entry points", () => {
+  it("respects bin as a string", () => {
+    const files = [file("cli.js", "#!/usr/bin/env node")];
+    expect(refsOf(files, { bin: "./cli.js" })).toEqual([]);
+  });
+
+  it("respects bin as an object", () => {
+    const files = [
+      file("bin/necro.js", "require('../lib/run');"),
+      file("bin/necro-admin.mjs", "console.log(1);"),
+    ];
+    expect(
+      refsOf(files, { bin: { necro: "bin/necro.js", "necro-admin": "./bin/necro-admin.mjs" } })
+    ).toEqual([]);
+  });
+
+  it("respects module and types", () => {
+    const files = [
+      file("src/esm.ts", "export const a = 1;"),
+      file("src/types.ts", "export const b = 1;"),
+    ];
+    expect(refsOf(files, { module: "./src/esm.ts", types: "src/types.ts" })).toEqual([]);
+  });
+
+  it("respects deeply nested conditional exports", () => {
+    const files = [file("src/node/entry.ts", "export const x = 1;")];
+    const pkg = {
+      exports: { ".": { node: { import: "./src/node/entry.ts" }, default: "./x.js" } },
+    };
+    expect(refsOf(files, pkg)).toEqual([]);
+  });
+
+  it("does not flag files run by package.json scripts", () => {
+    const files = [
+      file("tools/seed.ts", "console.log('seed');"),
+      file("tools/build.mjs", "console.log('build');"),
+    ];
+    const pkg = {
+      scripts: { seed: "tsx tools/seed.ts", build: "node ./tools/build.mjs --prod && next build" },
+    };
+    expect(refsOf(files, pkg)).toEqual([]);
+  });
+
+  it("does not flag files in top-level scripts/ or bin/ directories", () => {
+    const files = [
+      file("scripts/migrate.ts", "console.log(1);"),
+      file("bin/run.js", "console.log(1);"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+});
+
+describe("detectTombstones — test support and declarations", () => {
+  it("does not flag fixtures, mocks, setup files, stories, or e2e tests", () => {
+    const files = [
+      file("lib/github/fixtures/repo.ts", "export const fixture = {};"),
+      file("src/__fixtures__/a.ts", "export const a = 1;"),
+      file("src/__mocks__/fs.ts", "export const readFile = () => {};"),
+      file("src/mocks/handlers.ts", "export const handlers = [];"),
+      file("test/helpers.ts", "export const h = 1;"),
+      file("e2e/home.ts", "export const e = 1;"),
+      file("vitest.setup.ts", "import '@testing-library/jest-dom';"),
+      file("src/setupTests.ts", "export {};"),
+      file("src/Button.stories.tsx", "export default {};"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag .d.ts declaration files", () => {
+    const files = [file("src/global.d.ts", "declare module 'x';")];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag config files with any config-style name", () => {
+    const files = [
+      file("next.config.ts", "export default {};"),
+      file("tailwind.config.ts", "export default {};"),
+      file("postcss.config.js", "module.exports = {};"),
+      file("eslint.config.mjs", "export default [];"),
+      file(".eslintrc.cjs", "module.exports = {};"),
+      file(".prettierrc.js", "module.exports = {};"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+});
+
+describe("detectTombstones — import forms", () => {
+  it("counts multi-line named imports", () => {
+    const files = [
+      file("src/util.ts", "export function a() {}\nexport function b() {}"),
+      file("src/main.ts", 'import {\n  a,\n  b,\n} from "./util";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts a default import as using the default export", () => {
+    const files = [
+      file("src/Button.tsx", "export default function Button() {}"),
+      file("src/main.ts", 'import Button from "./Button";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts default plus named imports together", () => {
+    const files = [
+      file("src/lib.ts", "export default function x() {}\nexport const y = 1;"),
+      file("src/main.ts", 'import x, { y } from "./lib";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts type-only imports", () => {
+    const files = [
+      file("src/t.ts", "export const Kind = 1;"),
+      file("src/main.ts", 'import type { Kind } from "./t";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts re-exports as imports", () => {
+    const files = [
+      file("src/a.ts", "export const a = 1;"),
+      file("src/b.ts", "export const b = 1;"),
+      file("src/index.ts", 'export * from "./a";\nexport { b } from "./b";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts dynamic imports and treats every export as used", () => {
+    const files = [
+      file("src/heavy.ts", "export const a = 1;\nexport const b = 2;"),
+      file("src/main.ts", 'const m = await import("./heavy");'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("counts require() and treats every export as used", () => {
+    const files = [
+      file("src/legacy.js", "export const a = 1;"),
+      file("src/main.js", 'const l = require("./legacy");'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("resolves directory imports to index files", () => {
+    const files = [
+      file("src/components/index.ts", "export const Card = 1;"),
+      file("src/main.ts", 'import { Card } from "./components";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("resolves @/ and ~/ path aliases", () => {
+    const files = [
+      file("lib/github/client.ts", "export const client = 1;"),
+      file("src/utils/format.ts", "export const format = 1;"),
+      file("app/page.tsx", 'import { client } from "@/lib/github/client";\nimport { format } from "~/utils/format";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("resolves .js specifiers to .ts sources", () => {
+    const files = [
+      file("scanner/types.ts", "export const T = 1;"),
+      file("src/main.ts", 'import { T } from "../scanner/types.js";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("ignores imports and exports that appear only in comments", () => {
+    const files = [
+      file(
+        "src/util.ts",
+        "/**\n * export function name() {}\n */\n// export const other = 1;\nexport function used() {}"
+      ),
+      file("src/main.ts", '// import { gone } from "./gone";\nimport { used } from "./util";'),
+      file("src/gone.ts", "export const gone = 1;"),
+    ];
+    const refs = refsOf(files);
+    expect(refs).toEqual(["src/gone.ts"]);
+  });
+
+  it("keeps imports on lines that contain a URL string", () => {
+    const files = [
+      file("src/a.ts", "export const a = 1;"),
+      file("src/main.ts", 'const u = "https://x.dev"; import { a } from "./a";'),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+});
