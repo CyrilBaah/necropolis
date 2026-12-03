@@ -1,14 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 @theme {
-  /* Necropolis palette — spooky-design.md */
-  --color-near-black:   #0d0f12;
-  --color-fog-gray:     #1e2229;
-  --color-moonlight:    #7ba7c2;
-  --color-lantern:      #c97c2e;
-  --color-sickly-green: #5aad5a;
-  --color-muted:        #8a9099;
+  /* Necropolis palette — .kiro/steering/spooky-design.md
+     Token names predate the paper-cut palette; values follow it. */
+  --color-near-black:   #0b0b0f; /* void */
+  --color-fog-gray:     #17161d; /* lifted void: drawer, bubbles, cards */
+  --color-moonlight:    #f3e6c4; /* moon: text, headings */
+  --color-lantern:      #e8772e; /* primary actions, lantern */
+  --color-spirit:       #4c8df6; /* Caretaker glow, links, focus */
+  --color-sickly-green: #8bc34a; /* danger: critical only */
+  --color-muted:        #a79f8c; /* moon at reduced strength, 7:1 on void */
 
   /* Typography */
   --font-display: "Cinzel", "Georgia", serif;
@@ -21,21 +23,103 @@
 }
 
 html, body {
-  background-color: #0d0f12;
-  color: #e8e8ea;
+  background-color: #0b0b0f;
+  color: #f3e6c4;
   font-family: "Inter", system-ui, sans-serif;
   min-height: 100%;
 }
 
+::selection { background: #e8772e; color: #0b0b0f; }
+input { caret-color: #e8772e; }
+
 /* Scrollbar styling */
 ::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #0d0f12; }
-::-webkit-scrollbar-thumb { background: #2a3040; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #3a4050; }
+::-webkit-scrollbar-track { background: #0b0b0f; }
+::-webkit-scrollbar-thumb { background: #2c2a33; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #3d3a45; }
 
-/* Focus ring — moonlight blue */
+/* Focus ring — spirit blue */
 *:focus-visible {
-  outline: 2px solid #7ba7c2;
+  outline: 2px solid #4c8df6;
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+/* -------------------------------------------------------------------------
+   Ambient scene loops. CSS, not Framer Motion: cheap, and one media query
+   turns them all off for reduced motion.
+   ------------------------------------------------------------------------- */
+
+@keyframes fog-drift {
+  0%, 100% { transform: translateX(-4%); }
+  50%      { transform: translateX(4%); }
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+@keyframes bob-scene {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-9px); }
+}
+@keyframes sway {
+  0%, 100% { transform: skewX(0deg); }
+  50%      { transform: skewX(-4deg); }
+}
+@keyframes lantern-swing {
+  0%, 100% { transform: rotate(-5deg); }
+  50%      { transform: rotate(6deg); }
+}
+@keyframes flicker {
+  0%, 100% { opacity: 0.95; }
+  18% { opacity: 0.62; }
+  34% { opacity: 0.9; }
+  51% { opacity: 0.7; }
+  70% { opacity: 1; }
+  86% { opacity: 0.74; }
+}
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.1); }
+}
+@keyframes bat-flap {
+  0%, 100% { transform: scaleY(1); }
+  50%      { transform: scaleY(0.35); }
+}
+@keyframes bat-path {
+  0%   { transform: translate(0, 0); }
+  25%  { transform: translate(-40px, -14px); }
+  50%  { transform: translate(-70px, 8px); }
+  75%  { transform: translate(-30px, 20px); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes hop {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30%      { transform: translateY(-16px) rotate(-6deg); }
+  60%      { transform: translateY(-4px) rotate(4deg); }
+}
+
+.anim-fog      { animation: fog-drift var(--dur, 30s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
+.anim-bob      { animation: bob 3.4s ease-in-out infinite; }
+.anim-bob-scene { animation: bob-scene var(--dur, 4s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
+.anim-sway     { animation: sway 2.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0%; }
+.anim-swing    { animation: lantern-swing 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0%; }
+.anim-flicker  { animation: flicker 3.7s ease-in-out infinite; }
+.anim-blink    { animation: blink 5.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anim-flap     { animation: bat-flap var(--dur, 0.5s) ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anim-bat      { animation: bat-path var(--dur, 18s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
+.anim-hop      { animation: hop 0.7s ease-out 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fog, .anim-bob, .anim-bob-scene, .anim-sway, .anim-swing, .anim-flicker,
+  .anim-blink, .anim-flap, .anim-bat, .anim-hop {
+    animation: none !important;
+  }
+}
+
+/* Static film grain over the scene. */
+.film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.95 0 0 0 0 0.9 0 0 0 0 0.77 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.07;
+  mix-blend-mode: overlay;
 }

@@ -1,13 +1,10 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
 import {
-  VISIBLE_PER_TYPE,
   caretakerLine,
   daysInactive,
   describeError,
   formatEvidenceValue,
-  groupView,
-  groupGraves,
   pickWorst,
   primaryAction,
   toErrorCode,
@@ -65,18 +62,6 @@ describe("pickWorst", () => {
         return picked.length <= n && picked.every((g) => !banished.has(g.id));
       })
     );
-  });
-});
-
-describe("groupGraves", () => {
-  it("groups in type order, worst first, and drops empty groups", () => {
-    const groups = groupGraves([
-      grave("g1", 1, "ghost"),
-      grave("t1", 1, "tombstone"),
-      grave("t2", 3, "tombstone"),
-    ]);
-    expect(groups.map((g) => g.type)).toEqual(["tombstone", "ghost"]);
-    expect(groups[0]!.graves.map((g) => g.id)).toEqual(["t2", "t1"]);
   });
 });
 
@@ -199,47 +184,6 @@ describe("waitPhrase", () => {
 function zombie(id: string, days: number, severity: 1 | 2 | 3 = 1): GraveyardEntity {
   return { ...grave(id, severity, "zombie"), evidence: [{ label: "Days inactive", value: String(days) }] };
 }
-
-describe("groupView", () => {
-  it("shows the 10 oldest zombies and summarises the rest", () => {
-    const zombies = Array.from({ length: 50 }, (_, i) => zombie(`pr${i}`, 100 + i));
-    const sorted = groupGraves(zombies)[0]!.graves;
-    const view = groupView("zombie", sorted, false);
-    expect(view.shown).toHaveLength(10);
-    expect(view.shown[0]!.id).toBe("pr49");
-    expect(view.shown.map(daysInactive)).toEqual([149, 148, 147, 146, 145, 144, 143, 142, 141, 140]);
-    expect(view.summary).toBe("and 40 more restless souls");
-  });
-
-  it("uses the singular for one hidden zombie and nothing when all fit", () => {
-    const eleven = Array.from({ length: 11 }, (_, i) => zombie(`z${i}`, 100 + i));
-    expect(groupView("zombie", eleven, false).summary).toBe("and 1 more restless soul");
-    expect(groupView("zombie", eleven.slice(0, 10), false).summary).toBeNull();
-    expect(groupView("zombie", eleven, true).shown).toHaveLength(11);
-  });
-
-  it("property: shown + hidden always equals the group size, and shown never exceeds the limit unless expanded", () => {
-    const type = fc.constantFrom("tombstone" as const, "zombie" as const, "ghost" as const, "crypt" as const);
-    fc.assert(
-      fc.property(type, fc.nat(80), fc.boolean(), (t, count, expanded) => {
-        const graves = Array.from({ length: count }, (_, i) => grave(`g${i}`, 1, t));
-        const view = groupView(t, graves, expanded);
-        const limitOk = expanded || view.shown.length <= VISIBLE_PER_TYPE[t];
-        return view.shown.length + view.hiddenCount === count && limitOk && (view.hiddenCount === 0) === (view.summary === null);
-      })
-    );
-  });
-
-  it("property: zombies are shown oldest first within a severity", () => {
-    fc.assert(
-      fc.property(fc.array(fc.integer({ min: 90, max: 2000 }), { maxLength: 40 }), (days) => {
-        const graves = groupGraves(days.map((d, i) => zombie(`z${i}`, d)))[0]?.graves ?? [];
-        const shown = groupView("zombie", graves, false).shown.map(daysInactive);
-        return shown.every((d, i) => i === 0 || shown[i - 1]! >= d);
-      })
-    );
-  });
-});
 
 describe("pickWorst — mixes types", () => {
   it("does not let one type fill every slot at the same severity", () => {

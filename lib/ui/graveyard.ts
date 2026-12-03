@@ -66,53 +66,6 @@ export function formatEvidenceValue(value: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Group display
-// ---------------------------------------------------------------------------
-
-/** How many graves of each type to show before summarising the rest. */
-export const VISIBLE_PER_TYPE: Record<EntityType, number> = {
-  tombstone: 5,
-  zombie: 10,
-  ghost: 5,
-  crypt: 5,
-};
-
-export interface GroupView {
-  shown: GraveyardEntity[];
-  hiddenCount: number;
-  /** e.g. "and 40 more restless souls"; null when nothing is hidden. */
-  summary: string | null;
-}
-
-/**
- * Which graves of one type to show. Zombies show the 10 oldest and summarise
- * the rest as restless souls; other types show 5 and offer the rest.
- * `graves` must already be sorted worst/oldest first.
- */
-export function groupView(type: EntityType, graves: GraveyardEntity[], expanded: boolean): GroupView {
-  const limit = VISIBLE_PER_TYPE[type];
-  if (expanded || graves.length <= limit) {
-    return { shown: graves, hiddenCount: 0, summary: null };
-  }
-  const hiddenCount = graves.length - limit;
-  const summary =
-    type === "zombie"
-      ? `and ${hiddenCount} more restless ${hiddenCount === 1 ? "soul" : "souls"}`
-      : `and ${hiddenCount} more`;
-  return { shown: graves.slice(0, limit), hiddenCount, summary };
-}
-
-/** Entities grouped by type in TYPE_ORDER, each group sorted worst first. */
-export function groupGraves(
-  entities: GraveyardEntity[]
-): Array<{ type: EntityType; graves: GraveyardEntity[] }> {
-  return TYPE_ORDER.map((type) => ({
-    type,
-    graves: entities.filter((e) => e.type === type).sort(compareGraves),
-  })).filter((g) => g.graves.length > 0);
-}
-
-// ---------------------------------------------------------------------------
 // Primary action
 // ---------------------------------------------------------------------------
 

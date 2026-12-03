@@ -4,18 +4,45 @@ inclusion: always
 
 # Necropolis — Visual and Voice System
 
+## Art direction: the paper-cut graveyard
+
+The graveyard scene is the product's main visual. It is a **flat silhouette cut-out illustration**, like a paper-cut Halloween scene, drawn in SVG and CSS. All artwork is original: no copied images, stock art, icon packs or third-party animation files.
+
+- **Moon**: a large glowing cream full moon sitting behind the hill, partly hidden by its crest, with a soft halo.
+- **Silhouettes**: dead trees, a crooked mausoleum and bats are solid black cut-outs layered in front of the moon and sky. Depth comes from 2 or 3 flat hill layers, each a step darker, never from gradients on the silhouettes themselves.
+- **Film grain**: a subtle, static grain overlay over the whole scene (low opacity) so it feels printed, not rendered.
+- **Fog**: soft bands across the hill. **Fog density reflects the health score**: a healthier repo has lighter fog, and the fog thins as graves are exorcised.
+- **Simple and reliable over complex.** If a flourish risks layout bugs, hydration mismatches or jank on a mid-range phone, cut it.
+
+### Entities in the scene
+
+After a scan, each finding stands on the hill as a silhouette. **Size and glow scale with severity** (minor, moderate, critical).
+
+| Entity | Debt | Silhouette |
+|---|---|---|
+| Tombstone | Dead code | A leaning headstone |
+| Zombie | Stale branch or PR | A hand reaching up out of a fresh mound |
+| Ghost | TODO / skipped test | A floating sheet ghost with glowing eyes |
+| Crypt | Outdated or deprecated dependency | A small cobwebbed crypt |
+
+- **Hover or focus** shows the epitaph. **Click** opens the autopsy card in a right-side drawer: *Cause of death* (evidence), then *Exorcism* (the fix), then *How to keep it buried*, with "Copy fix" and "Exorcise" buttons. The graveyard stays visible behind the drawer.
+- The graveyard scene is the only view of the results. It shows the worst graves first; the rest wait their turn and rise as graves are exorcised. Every grave on the hill is a focusable button with a full accessible name, so the scene itself is keyboard- and screen-reader-usable.
+- **Health gauge**: the score is a gauge with a one-word verdict (Resting, Restless, Haunted, Cursed) and a counter, "0 of N exorcised".
+- **Empty state**: "No graves here. This repo rests in peace."
+
 ## Color palette
 
-| Role | Usage |
-|---|---|
-| **Near-black** `#0d0f12` | Primary background. The void the graveyard sits in. |
-| **Fog gray** `#1e2229` | Secondary surfaces: panels, cards, overlays. |
-| **Moonlight blue** `#7ba7c2` | Primary accent. Active selections, headings, interactive elements. |
-| **Lantern amber** `#c97c2e` | Secondary accent. Hover states, warm highlights, the "Exorcise" action. |
-| **Sickly green** `#5aad5a` | Danger / high-severity debt only. Use it once; it should feel wrong. |
-| **Muted text** `#8a9099` | Secondary text, timestamps, metadata. Never for primary labels. |
+| Role | Hex | Usage |
+|---|---|---|
+| **Void** | `#0B0B0F` | Background, and the base of every silhouette. |
+| **Moon** | `#F3E6C4` | The moon, primary text, headings. |
+| **Lantern** | `#E8772E` | Primary actions (one per screen), the Caretaker's lantern, moderate severity. |
+| **Spirit blue** | `#4C8DF6` | The Caretaker's glow and eyes, focus rings, links. |
+| **Danger** | `#8BC34A` | Critical severity only. Sickly; it should feel wrong. |
 
-Do not introduce new colors outside this palette. If a need can't be met by a tint or opacity variant of an existing color, raise it for review.
+Secondary text is the moon color at reduced strength (a solid tint, e.g. `#A79F8C`), never a cold gray. Surfaces (drawer, bubbles) are slightly lifted void tones. **All text meets WCAG AA contrast** against its actual background; check every pair before shipping.
+
+Do not introduce new hues outside this palette. Tints and shades of these are fine.
 
 ## Typography
 
@@ -26,15 +53,22 @@ Heading hierarchy: `h1` for page-level titles, `h2` for panel titles, `h3` for s
 
 ## Motion
 
-All animation uses Framer Motion.
+Interactive motion (drawer, reveals, exorcisms) uses Framer Motion. Ambient loops (fog drift, bats, the Caretaker's bob, lantern flicker) use CSS keyframes, so they cost nothing on the main thread and switch off with one media query.
 
-- **Fog**: slow, horizontal drift across the lower third of the canvas. Loop duration 20–40 seconds. Opacity 0.15–0.35.
-- **Lantern flicker**: subtle, irregular opacity pulse on lamp sprites. Never distracting. Keyframes should feel imperfect, not mechanical.
-- **Tombstone reveal**: entities fade and rise slightly into view when the graveyard first populates (stagger by 80–120 ms per entity).
-- **Panel slide**: the detail panel slides in from the right on entity click (200 ms ease-out). It slides out on dismiss.
-- **Banish/Exorcise**: the entity flickers, then dissolves with a brief particle scatter before fading out. Satisfying, not flashy.
+- **Fog**: slow horizontal drift, loop 20 to 40 seconds.
+- **Lantern flicker**: subtle, irregular opacity pulse. Imperfect, not mechanical.
+- **Ghosts bob**, bats drift and flap slowly. Never fast, never in the reading path.
+- **Grave reveal**: entities rise slightly into view when the graveyard populates (stagger 40 to 80 ms).
+- **Drawer**: slides in from the right (about 250 ms, ease-out) and back out on dismiss.
+- **Exorcise**: the silhouette flickers, then dissolves upward with a brief scatter of motes. Satisfying, not flashy.
 
 Motion should feel slow and atmospheric, not snappy or modern. If an animation could belong in a fintech dashboard, it doesn't belong here.
+
+**Reduced motion**: under `prefers-reduced-motion: reduce` there is no bobbing, drifting, flapping or flicker. Everything appears in place instantly and the scene stays fully usable.
+
+## Sound
+
+Sound makes exorcising feel like a small ritual: a soft chime on hover, a creak when the autopsy opens, a rising shimmer on exorcise, a bell when a scan completes. Sounds are synthesized in the browser (Web Audio), quiet and short. **Sound is off by default** behind a clearly labeled toggle, remembered per browser, and only ever plays in response to the user's own action. No auto-play.
 
 ## Copy voice
 
@@ -49,7 +83,7 @@ The pattern is: file or symbol name, then the exact signal that condemns it, sta
 **Other copy principles:**
 
 - Remediation instructions are plain and direct. No gothic framing for `git rm` commands.
-- Empty states (no debt found) should feel like a small, disbelieving victory: "The graveyard is quiet. For now."
+- Empty state (no debt found): "No graves here. This repo rests in peace."
 - Avoid exclamation marks in flavor copy. The horror is in the understatement.
 - Never let the joke hide the fact. If an epitaph or message would be funnier but less accurate, choose accurate.
 
@@ -65,7 +99,8 @@ The Caretaker is the graveyard's resident guide ghost: an old groundskeeper who 
 - **Always points to the next action.** Each Caretaker line ends with what to do next. They never just comment on the scene.
 - **Appears at key moments only**: first arrival, after a scan finishes, on errors, on empty states, and after an exorcism. They don't narrate every hover or click.
 - **Brief**: one or two sentences per appearance. Dismissible, and stays dismissed for the session.
-- **Visuals**: a faint, lantern-carrying figure in fog gray with a moonlight-blue glow; their lantern uses lantern amber. Speech appears in a fog-gray panel with clean body type (the gothic font is for their name only). Follows the motion rules below: drifts in slowly, and appears instantly under reduced motion.
+- **Visuals**: an original small hooded ghost: a pale cream robe with a tattered hem, a dark hood with two glowing spirit-blue eyes, carrying a lantern-amber lantern. They sit **bottom-left** with a speech bubble, bob gently and blink, and react when a grave is exorcised. Speech uses clean body type (the gothic font is for their name only). Under reduced motion they are still.
+- **Points at the scene**: once graves are shown, the Caretaker names where to look and why, e.g. "Start with the crypt on the left; its package is deprecated. Click it to read the autopsy."
 - **Accessible**: Caretaker messages are real text in the DOM, announced via an `aria-live="polite"` region, and never block interaction with the scene.
 
 ### One obvious next action
@@ -98,12 +133,12 @@ Never show a raw stack trace, HTTP status alone, or "Something went wrong" with 
 The planned GitHub Action PR comment and README badge (see `product.md`) follow the same voice with less atmosphere, since they live inside other people's projects:
 
 - **PR comment**: a one-line Caretaker summary ("This pull request digs 2 new graves and lays 1 to rest."), then a plain table of health score, delta vs. base, and new/removed graves with evidence. One comment per PR, edited in place. No images that fail to load in dark mode.
-- **README badge**: label `graveyard`, value is the health score. Badge color uses the palette: moonlight blue for healthy, lantern amber for middling, sickly green only for critical.
+- **README badge**: label `graveyard`, value is the health score. Badge color uses the palette: spirit blue for healthy, lantern for middling, danger green only for critical.
 
 ## Accessibility
 
-- **WCAG AA contrast** for all text against its background. Measure every color combination before shipping. Moonlight blue on near-black must pass; adjust lightness if it doesn't.
-- **Reduced-motion mode**: when `prefers-reduced-motion: reduce` is set, all Framer Motion animations are disabled or replaced with instant cuts. The scene is still fully usable. Use Framer Motion's `useReducedMotion()` hook and test it.
-- **Sound**: if any audio is added, it must be off by default with a clearly labeled toggle. No auto-play under any circumstances.
+- **WCAG AA contrast** for all text against its background. Measure every color combination before shipping. Every palette color used as text on void must pass; adjust lightness if one doesn't.
+- **Reduced-motion mode**: when `prefers-reduced-motion: reduce` is set, all Framer Motion animations are disabled or replaced with instant cuts. The scene is still fully usable. Use the hydration-safe `useSafeReducedMotion()` hook (components/motion.ts) for Framer Motion, and the `prefers-reduced-motion` media query for CSS loops.
+- **Sound**: off by default with a clearly labeled toggle. No auto-play under any circumstances. Nothing is conveyed by sound alone.
 - **Focus management**: keyboard navigation must reach every interactive element. The detail panel must trap focus while open and return it to the triggering entity on close.
-- **Semantic HTML**: use appropriate landmark elements (`main`, `nav`, `aside`, `section`) and ARIA roles where native semantics fall short. The canvas entity is not keyboard-navigable by default — provide a parallel list view or screen-reader-accessible representation.
+- **Semantic HTML**: use appropriate landmark elements (`main`, `nav`, `aside`, `section`) and ARIA roles where native semantics fall short. Every grave in the scene is a focusable button with an accessible name (type, ref, severity and epitaph) that opens the autopsy drawer.
