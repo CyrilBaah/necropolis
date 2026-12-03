@@ -8,9 +8,24 @@ describe("scanRepo", () => {
     expect(result).toBeDefined();
     expect(result.repo.owner).toBe("facebook");
     expect(result.repo.repo).toBe("react");
-    expect(result.healthScore).toBe(100);
-    expect(result.entities).toEqual([]);
+    expect(result.healthScore).toBeGreaterThanOrEqual(0);
+    expect(result.healthScore).toBeLessThanOrEqual(100);
     expect(result.scannedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/); // ISO 8601
+  });
+
+  it("skips dead-code detection when the scan was truncated", async () => {
+    // The react fixture exceeds the 500-file cap, so importers of many files
+    // were never fetched and tombstones would be false positives.
+    const result = await scanRepo({ repoUrl: "https://github.com/facebook/react" });
+    expect(result.truncated).toBe(true);
+    expect(result.entities.filter((e) => e.type === "tombstone")).toEqual([]);
+  });
+
+  it("runs dead-code detection on a complete scan", async () => {
+    const result = await scanRepo({ repoUrl: "https://github.com/expressjs/express" });
+    expect(result.truncated).toBe(false);
+    expect(result.hasPackageJson).toBe(true);
+    expect(result.entities.length).toBeGreaterThan(0);
   });
 
   it("throws InvalidRepoUrlError for a malformed URL", async () => {

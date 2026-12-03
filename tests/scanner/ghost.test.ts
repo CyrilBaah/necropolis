@@ -241,3 +241,30 @@ describe("detectGhosts — properties", () => {
     );
   });
 });
+
+describe("detectGhosts — only real comments count", () => {
+  it("ignores TODO-like words in code and strings", () => {
+    const content = [
+      ".get('/todo.txt')",
+      "const hackathon = true;",
+      "fetch('/api/todo')",
+      ".get('//todo@txt')",
+    ].join("\n");
+    expect(detectGhosts([file("test/static.js", content)])).toEqual([]);
+  });
+
+  it("flags markers in block comments, JSDoc lines, and hash comments", () => {
+    const result = detectGhosts([
+      file("src/a.ts", "/* TODO: a */"),
+      file("src/b.ts", "/**\n * FIXME: b\n */"),
+      file(".github/workflows/ci.yml", "# HACK: pin node"),
+      file("src/c.ts", "const x = 1; // TODO: trailing"),
+    ]);
+    expect(result.map((e) => e.ref).sort()).toEqual([
+      ".github/workflows/ci.yml",
+      "src/a.ts",
+      "src/b.ts",
+      "src/c.ts",
+    ]);
+  });
+});

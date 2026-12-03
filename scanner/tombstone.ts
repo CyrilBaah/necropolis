@@ -70,6 +70,11 @@ export function detectTombstones(
   for (const file of files) {
     const normPath = normalisePath(file.path);
 
+    // Only JS/TS source files can be dead code.
+    if (!SOURCE_EXT.test(file.path)) {
+      continue;
+    }
+
     // Skip entry points, config files, and test files
     if (isExcludedFile(file.path, entryPoints)) {
       continue;
@@ -393,9 +398,12 @@ const NEXT_PAGES = /^(?:src\/)?pages\/.+\.(?:tsx?|jsx?|mjs)$/;
 const FRAMEWORK_ROOT_FILES =
   /^(?:src\/)?(?:middleware|proxy|instrumentation|instrumentation-client)\.(?:ts|js|mjs)$/;
 
-/** Directories that hold tests, test support, or directly-run scripts. */
+/**
+ * Directories that hold tests, test support, standalone examples, or
+ * benchmarks. Files there are run directly, not imported by the library.
+ */
 const EXCLUDED_DIRS =
-  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|mocks|tests?|e2e|cypress|playwright)\//;
+  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|fixtures|mocks|tests?|e2e|cypress|playwright|examples?|demos?|bench|benchmarks?)\//;
 const EXCLUDED_TOP_LEVEL_DIRS = /^(?:scripts|bin)\//;
 
 function isExcludedFile(path: string, entryPoints: Set<string>): boolean {
@@ -419,6 +427,7 @@ function isExcludedFile(path: string, entryPoints: Set<string>): boolean {
   // Config files (next.config.ts, eslint.config.mjs, .eslintrc.cjs, ...)
   if (
     /\.(config|rc)\.(ts|js|mjs|cjs|mts|cts|json)$/.test(base) ||
+    /\.config[.-][^/]*$/.test(base) ||
     /^\.[\w-]+rc(\.[\w]+)?$/.test(base) ||
     path.startsWith("config/")
   ) {

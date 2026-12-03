@@ -52,8 +52,13 @@ export async function scanRepo(input: ScanInput): Promise<ScanResult> {
     const data = await fetchRepoDataWithCache(owner, repo, input.token);
 
     // --- 3. Run detectors in parallel ---
+    // Dead-code detection needs the whole import graph. When the file cap was
+    // hit, importers of many files were never fetched, so tombstones would be
+    // false positives. Skip them; the UI explains via `truncated`.
     const [tombstones, zombies, ghosts, crypts] = await Promise.all([
-      Promise.resolve(detectTombstones(data.files, data.packageJson)),
+      Promise.resolve(
+        data.truncated ? [] : detectTombstones(data.files, data.packageJson)
+      ),
       Promise.resolve(detectZombies(data.branches, data.pullRequests, new Date())),
       Promise.resolve(detectGhosts(data.files)),
       Promise.resolve(detectCrypts(data.packageJson, data.npmInfos)),
@@ -70,6 +75,7 @@ export async function scanRepo(input: ScanInput): Promise<ScanResult> {
       healthScore,
       scannedAt,
       truncated: data.truncated,
+      hasPackageJson: data.packageJson !== null,
     };
   } catch (err) {
     // Re-throw known scanner errors (REQ-10.2: InvalidRepoUrlError,
@@ -93,6 +99,7 @@ export async function scanRepo(input: ScanInput): Promise<ScanResult> {
       healthScore: 100,
       scannedAt,
       truncated: false,
+      hasPackageJson: false,
     };
   }
 }

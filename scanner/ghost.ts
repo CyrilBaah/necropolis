@@ -43,7 +43,7 @@ export function detectGhosts(files: SourceFile[]): GraveyardEntity[] {
 
       // --- Pass 1: deferred comments ---
       // Match TODO / FIXME / HACK as whole tokens, but not inside URLs (://)
-      if (DEFERRED_PATTERN.test(line) && !URL_PATTERN.test(line)) {
+      if (isDeferredComment(line) && !URL_PATTERN.test(line)) {
         deferredLines.push({ lineNumber, text: line.trim() });
       }
 
@@ -106,6 +106,25 @@ export function detectGhosts(files: SourceFile[]): GraveyardEntity[] {
  * case-insensitive.
  */
 const DEFERRED_PATTERN = /\b(TODO|FIXME|HACK)\b/i;
+
+/**
+ * Comment openers: `//` (not part of `://` or the start of a string like
+ * `'//path'`), `/*`, a JSDoc continuation line
+ * starting with `*`, `#` (YAML/shell), or `<!--` (HTML/Markdown).
+ */
+const COMMENT_OPENER = /(?:^|[^:'"`])\/\/|\/\*|^\s*\*|^\s*#|<!--/;
+
+/**
+ * True when the line has a TODO/FIXME/HACK marker inside a comment. Words like
+ * "/todo.txt" in code or strings are ignored.
+ */
+function isDeferredComment(line: string): boolean {
+  const match = DEFERRED_PATTERN.exec(line);
+  if (!match) {
+    return false;
+  }
+  return COMMENT_OPENER.test(line.slice(0, match.index));
+}
 
 /**
  * Detects URL context — if the line contains "://" we skip the deferred match

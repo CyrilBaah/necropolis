@@ -68,9 +68,15 @@ export interface ScanResult {
   scannedAt: string;
   /**
    * True when the repository exceeded the 500-file cap and was scanned
-   * partially. Findings may be incomplete.
+   * partially. Findings may be incomplete, and dead-code (tombstone)
+   * detection is skipped because the import graph is incomplete.
    */
   truncated: boolean;
+  /**
+   * False when the repository has no parseable root package.json, so
+   * dependency (crypt) checks could not run.
+   */
+  hasPackageJson: boolean;
 }
 
 /** Metadata about the scanned repository. */

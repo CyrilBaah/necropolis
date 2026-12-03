@@ -49,6 +49,7 @@ async function scanLive(url: string, tok?: string): Promise<ScanResult> {
     healthScore: computeHealthScore(entities),
     scannedAt,
     truncated: data.truncated,
+    hasPackageJson: data.packageJson !== null,
   };
 }
 

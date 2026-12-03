@@ -437,3 +437,37 @@ describe("detectTombstones — import forms", () => {
     expect(refsOf(files)).toEqual([]);
   });
 });
+
+describe("detectTombstones — real-repo false positives", () => {
+  it("only considers JS/TS source files", () => {
+    const files = [
+      file("LICENSE", "MIT"),
+      file("Readme.md", "# hi"),
+      file(".gitignore", "node_modules"),
+      file("package.json", "{}"),
+      file(".github/workflows/ci.yml", "on: push"),
+      file("styles/site.css", "body {}"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("does not flag standalone examples, demos, or benchmarks", () => {
+    const files = [
+      file("examples/mvc/index.js", "module.exports = 1;"),
+      file("examples/auth/lib/users.js", "exports.find = () => {};"),
+      file("example/app.js", "console.log(1);"),
+      file("demo/main.ts", "export const d = 1;"),
+      file("bench/recursive-copy/run.js", "console.log(1);"),
+      file("benchmarks/parse.ts", "export const b = 1;"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+
+  it("recognises config files with suffixed names", () => {
+    const files = [
+      file("babel.config-react-compiler.js", "module.exports = {};"),
+      file("jest.config.turbopack.js", "module.exports = {};"),
+    ];
+    expect(refsOf(files)).toEqual([]);
+  });
+});
