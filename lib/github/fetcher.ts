@@ -112,11 +112,16 @@ export async function fetchRepoData(
         a.path.localeCompare(b.path)
     );
 
+  // The root package.json always comes first: the dependency check and
+  // entry-point detection need it, and in large repos it would otherwise be
+  // pushed past the cap by JS/TS files.
+  const rootPackageJson = allBlobs.filter((item) => item.path === "package.json");
+
   const otherFiles = allBlobs.filter(
-    (item) => !JS_TS_EXTENSIONS.test(item.path)
+    (item) => !JS_TS_EXTENSIONS.test(item.path) && item.path !== "package.json"
   );
 
-  const prioritised = [...jstsFiles, ...otherFiles];
+  const prioritised = [...rootPackageJson, ...jstsFiles, ...otherFiles];
   const truncated = prioritised.length > FILE_CAP;
   const selected = prioritised.slice(0, FILE_CAP);
 

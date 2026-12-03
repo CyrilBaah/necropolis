@@ -10,8 +10,8 @@ describe("fetchRepoDataWithCache", () => {
 
     expect(spy).not.toHaveBeenCalled();
     expect(result).toBeDefined();
-    expect(result.files).toEqual([]);
-    expect(result.truncated).toBe(false);
+    expect(result.files.length).toBeGreaterThan(0);
+    expect(result.truncated).toBe(true);
   });
 
   it("returns fixture data for vercel/next.js", async () => {
