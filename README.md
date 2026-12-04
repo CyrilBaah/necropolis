@@ -2,7 +2,9 @@
 
 > Every repo is haunted. See what's buried in yours.
 
-**Live:** [necropolis-omega.vercel.app](https://necropolis-omega.vercel.app/)
+**Live:** [necropolis-omega.vercel.app](https://necropolis-omega.vercel.app/) · **Demo video:** [youtu.be/r6QP7lKH8Qo](https://youtu.be/r6QP7lKH8Qo)
+
+#KiroweenHackathon26
 
 Necropolis is a tech-debt visualizer that scans a public GitHub repository and renders each piece of debt as a grave in a 2D graveyard scene. Click any grave to open its autopsy. Click **Exorcise** to copy the fix to your clipboard and watch it dissolve.
 
@@ -226,3 +228,9 @@ All text meets WCAG AA contrast. Animations respect `prefers-reduced-motion`. So
 ## Author
 
 **CyrilBaah** · [github.com/CyrilBaah](https://github.com/CyrilBaah)
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 CyrilBaah
