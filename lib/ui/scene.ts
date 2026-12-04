@@ -167,9 +167,40 @@ export interface SceneLayoutResult {
 }
 
 /**
- * Place graves on the hill. The worst graves take the front row. When a
- * grave is exorcised its slot is refilled by the next worst waiting grave,
- * and every other grave stays exactly where it was.
+ * How many hill slots each grave type gets. Every type present gets a share
+ * that grows with its count (by square root), so a type with many minor
+ * graves isn't crowded out by a type with a few severe ones, and a small type
+ * still shows. A type never gets more slots than it has graves.
+ */
+export function typeQuotas(entities: GraveyardEntity[], capacity: number): Map<EntityType, number> {
+  const count = new Map<EntityType, number>();
+  for (const e of entities) count.set(e.type, (count.get(e.type) ?? 0) + 1);
+  const quota = new Map<EntityType, number>([...count.keys()].map((t) => [t, 0]));
+  for (let given = 0; given < capacity; given++) {
+    let best: EntityType | null = null;
+    let bestScore = -1;
+    for (const [t, n] of count) {
+      const q = quota.get(t)!;
+      if (q >= n) continue;
+      const score = Math.sqrt(n) / (q + 1);
+      if (score > bestScore) {
+        best = t;
+        bestScore = score;
+      }
+    }
+    if (best === null) break;
+    quota.set(best, quota.get(best)! + 1);
+  }
+  return quota;
+}
+
+/**
+ * Place graves on the hill. Each type gets a fair share of the slots (see
+ * typeQuotas), the worst of each type are chosen, and the worst of those take
+ * the front row. When a grave is exorcised its slot is refilled by the next
+ * worst waiting grave of the same type (or, when that type has none left, the
+ * worst waiting grave of any type), and every other grave stays exactly where
+ * it was.
  *
  * `banished` must keep the order graves were exorcised in (a JS Set does),
  * so the layout is a pure function of the scan and the exorcism history.
@@ -183,17 +214,45 @@ export function layoutScene(
   const slots = sceneSlots(layout);
   const gone = new Set(banished);
 
-  const occupant: (GraveyardEntity | null)[] = slots.map((_, i) => order[i] ?? null);
+  // Split the worst-first order into what starts on the hill and, per type,
+  // what waits below.
+  const quota = typeQuotas(entities, slots.length);
+  const taken = new Map<EntityType, number>();
+  const onHill: GraveyardEntity[] = [];
+  const waitingByType = new Map<EntityType, GraveyardEntity[]>();
+  for (const e of order) {
+    const n = taken.get(e.type) ?? 0;
+    if (n < (quota.get(e.type) ?? 0)) {
+      onHill.push(e);
+      taken.set(e.type, n + 1);
+    } else {
+      const q = waitingByType.get(e.type) ?? [];
+      q.push(e);
+      waitingByType.set(e.type, q);
+    }
+  }
+  const rank = new Map(order.map((e, i) => [e.id, i]));
+
+  const occupant: (GraveyardEntity | null)[] = slots.map((_, i) => onHill[i] ?? null);
   // Graves exorcised so far in the replay. A refill skips these, so a grave
   // exorcised before it ever reached the hill (e.g. by a bulk exorcism) never shows.
   const replayed = new Set<string>();
-  let next = slots.length;
-  const takeNext = (): GraveyardEntity | null => {
-    while (next < order.length) {
-      const e = order[next++]!;
-      if (!replayed.has(e.id)) return e;
+  const headOf = (type: EntityType): GraveyardEntity | undefined => {
+    const q = waitingByType.get(type);
+    while (q && q.length > 0 && replayed.has(q[0]!.id)) q.shift();
+    return q?.[0];
+  };
+  const takeNext = (type: EntityType): GraveyardEntity | null => {
+    let pick = headOf(type);
+    if (!pick) {
+      for (const t of waitingByType.keys()) {
+        const h = headOf(t);
+        if (h && (!pick || rank.get(h.id)! < rank.get(pick.id)!)) pick = h;
+      }
     }
-    return null;
+    if (!pick) return null;
+    waitingByType.get(pick.type)!.shift();
+    return pick;
   };
 
   // Replay exorcisms in order so each refill lands in the slot that was
@@ -201,7 +260,7 @@ export function layoutScene(
   for (const id of banished) {
     replayed.add(id);
     const at = occupant.findIndex((e) => e?.id === id);
-    if (at !== -1) occupant[at] = takeNext();
+    if (at !== -1) occupant[at] = takeNext(occupant[at]!.type);
   }
 
   const placed: PlacedGrave[] = [];

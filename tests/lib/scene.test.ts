@@ -13,6 +13,7 @@ import {
   sceneCaretakerLine,
   sceneSlots,
   sidePhrase,
+  typeQuotas,
   verdict,
   type SceneLayout,
 } from "../../lib/ui/scene.js";
@@ -168,6 +169,42 @@ describe("layoutScene", () => {
         expect(layoutScene(graves, [], "wide")).toEqual(layoutScene(graves, [], "wide"));
       })
     );
+  });
+
+  it("doesn't let many severe graves of one type crowd out another type", () => {
+    const crypts = Array.from({ length: 42 }, (_, i) => grave(`c${i}`, i < 23 ? 3 : 2, "crypt"));
+    const ghosts = Array.from({ length: 30 }, (_, i) => grave(`h${i}`, 1, "ghost"));
+    const { placed } = layoutScene([...crypts, ...ghosts], new Set(), "wide");
+    const shown = placed.filter((p) => p.entity.type === "ghost").length;
+    expect(shown).toBeGreaterThanOrEqual(8);
+    // The front row still goes to the worst graves.
+    expect(placed.filter((p) => p.slot.row === "front").every((p) => p.entity.severity === 3)).toBe(true);
+  });
+
+  it("shows every type present, and fills the hill whenever graves wait", () => {
+    fc.assert(
+      fc.property(gravesArb, fc.constantFrom(...LAYOUTS), (graves, layout) => {
+        const { placed } = layoutScene(graves, [], layout);
+        const types = new Set(graves.map((g) => g.type));
+        for (const t of types) expect(placed.some((p) => p.entity.type === t)).toBe(true);
+        const q = typeQuotas(graves, sceneCapacity(layout));
+        const sum = [...q.values()].reduce((a, b) => a + b, 0);
+        expect(sum).toBe(Math.min(graves.length, sceneCapacity(layout)));
+        for (const [t, n] of q) expect(n).toBeLessThanOrEqual(graves.filter((g) => g.type === t).length);
+      })
+    );
+  });
+
+  it("refills an exorcised slot with a grave of the same type when one is waiting", () => {
+    const ghosts = Array.from({ length: 30 }, (_, i) => grave(`h${i}`, 1, "ghost"));
+    const crypts = Array.from({ length: 30 }, (_, i) => grave(`c${i}`, 3, "crypt"));
+    const graves = [...ghosts, ...crypts];
+    const before = layoutScene(graves, [], "wide");
+    const ghost = before.placed.find((p) => p.entity.type === "ghost")!;
+    const after = layoutScene(graves, [ghost.entity.id], "wide");
+    const refill = after.placed.find((p) => p.slot.index === ghost.slot.index)!;
+    expect(refill.entity.type).toBe("ghost");
+    expect(refill.entity.id).not.toBe(ghost.entity.id);
   });
 });
 

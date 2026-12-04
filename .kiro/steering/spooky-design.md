@@ -26,7 +26,7 @@ After a scan, each finding stands on the hill as a silhouette. **Size and glow s
 | Crypt | Outdated or deprecated dependency | A small cobwebbed crypt |
 
 - **Hover or focus** shows the epitaph. **Click** opens the autopsy card in a right-side drawer: *Cause of death* (evidence), then *Exorcism* (the fix), then *How to keep it buried*, with "Copy fix" and "Exorcise" buttons. The graveyard stays visible behind the drawer.
-- The graveyard scene is the only view of the results. It shows the worst graves first; the rest wait their turn and rise as graves are exorcised. Every grave on the hill is a focusable button with a full accessible name, so the scene itself is keyboard- and screen-reader-usable.
+- The graveyard scene is the only view of the results. Every type of grave found gets a fair share of the hill (growing with its count), so many severe crypts can't hide every ghost; within that, the worst graves stand in front. The rest wait their turn, and an exorcised grave is replaced by the next one of the same type. Every grave on the hill is a focusable button with a full accessible name, so the scene itself is keyboard- and screen-reader-usable.
 - **Health gauge**: the score is a gauge with a one-word verdict (Resting, Restless, Haunted, Cursed) and a counter, "0 of N exorcised".
 - **Empty state**: "No graves here. This repo rests in peace."
 
