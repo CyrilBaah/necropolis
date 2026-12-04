@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Small synthesized sound effects (Web Audio, no files). Off by default; the
- * page turns them on only from the user's own click on the sound toggle, and
- * every effect is triggered by a user action. Nothing is conveyed by sound
- * alone.
+ * Synthesized sound (Web Audio, no files): small effects for user actions and
+ * a quiet looping graveyard theme. Off by default; the page turns sound on
+ * only from the user's own click on the sound toggle. Nothing is conveyed by
+ * sound alone.
  */
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 export type Sfx = "hover" | "open" | "copy" | "exorcise" | "toll" | "on";
 
@@ -41,7 +41,12 @@ export function setSoundEnabled(on: boolean) {
     /* private mode: the toggle still works for this visit */
   }
   listeners.forEach((fn) => fn());
-  if (on) play("on");
+  if (on) {
+    play("on");
+    startMusic();
+  } else {
+    stopMusic();
+  }
 }
 
 /** [soundOn, setSoundOn]. False on the server and during hydration. */
@@ -55,6 +60,28 @@ export function useSound(): [boolean, (on: boolean) => void] {
     () => false
   );
   return [on, useCallback((v: boolean) => setSoundEnabled(v), [])];
+}
+
+/**
+ * Keeps the theme playing while sound is on. After a reload with sound saved
+ * as on, the browser blocks audio until the user interacts, so the music
+ * starts on the first click or key press. It pauses while the tab is hidden.
+ */
+export function useMusic(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const kick = () => startMusic();
+    const onVisible = () => (document.hidden ? stopMusic() : startMusic());
+    window.addEventListener("pointerdown", kick, { once: true });
+    window.addEventListener("keydown", kick, { once: true });
+    document.addEventListener("visibilitychange", onVisible);
+    if (ctx?.state === "running") startMusic();
+    return () => {
+      window.removeEventListener("pointerdown", kick);
+      window.removeEventListener("keydown", kick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [on]);
 }
 
 function audio(): AudioContext | null {
@@ -175,4 +202,127 @@ export function play(sfx: Sfx) {
       tone(ac, out, 987.77, t + 0.09, 0.5, 0.04);
       break;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Theme music: a slow music-box waltz in D minor over a low drone, with a
+// distant bell. Scheduled a little ahead of time so it never stutters.
+// ---------------------------------------------------------------------------
+
+const BEAT = 60 / 66; // 66 bpm, three beats to the bar
+const EIGHTH = BEAT / 2;
+const BAR = BEAT * 3;
+const midi = (m: number) => 440 * 2 ** ((m - 69) / 12);
+
+/** Per bar: bass note and pad chord (i, VI, iv, V). */
+const CHORDS: [number, number[]][] = [
+  [38, [50, 53, 57]], // Dm
+  [34, [46, 50, 53]], // Bb
+  [43, [55, 58, 62]], // Gm
+  [45, [57, 61, 64]], // A
+];
+
+/** Eight bars of eighth notes; null is a rest. */
+const MELODY: (number | null)[][] = [
+  [81, null, 77, null, 74, 76],
+  [77, null, 74, null, 70, null],
+  [79, null, 74, null, 70, 74],
+  [73, null, 76, null, 69, null],
+  [74, 77, 81, null, 86, null],
+  [86, null, 82, null, 77, null],
+  [82, null, 81, 79, 77, null],
+  [76, null, 73, null, 69, null],
+];
+
+const MUSIC_LEVEL = 0.55;
+let musicGain: GainNode | null = null;
+let musicTimer: ReturnType<typeof setInterval> | null = null;
+let nextBarAt = 0;
+let barIndex = 0;
+
+/** A music-box pluck: a sine with a faint octave shimmer and a long decay. */
+function pluck(ac: AudioContext, out: AudioNode, f: number, t: number) {
+  tone(ac, out, f, t, 1.8, 0.035, "sine");
+  tone(ac, out, f * 2, t, 0.6, 0.008, "sine");
+}
+
+/** A soft pad note that swells and fades over one bar. */
+function pad(ac: AudioContext, out: AudioNode, f: number, t: number, dur: number, peak: number) {
+  const g = ac.createGain();
+  const lp = ac.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = 520;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + dur * 0.4);
+  g.gain.linearRampToValueAtTime(0.0001, t + dur * 1.05);
+  for (const detune of [-7, 7]) {
+    const osc = ac.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = f;
+    osc.detune.value = detune;
+    osc.connect(lp);
+    osc.start(t);
+    osc.stop(t + dur * 1.1);
+  }
+  lp.connect(g).connect(out);
+}
+
+function scheduleBar(ac: AudioContext, out: AudioNode, t: number, i: number) {
+  const [bass, chord] = CHORDS[i % CHORDS.length]!;
+  tone(ac, out, midi(bass), t, BAR * 0.95, 0.06, "sine");
+  chord.forEach((m) => pad(ac, out, midi(m), t, BAR, 0.012));
+  // Two quiet passes of the drone and pad, then the melody joins.
+  if (i % 16 >= 2) {
+    MELODY[i % MELODY.length]!.forEach((m, k) => {
+      if (m !== null) pluck(ac, out, midi(m), t + k * EIGHTH);
+    });
+  }
+  // A far-off bell at the top of every eight-bar phrase.
+  if (i % 8 === 0) {
+    [
+      [73.42, 0.05, 4],
+      [73.42 * 2.76, 0.012, 2.4],
+      [73.42 * 5.4, 0.006, 1.4],
+    ].forEach(([f, p, d]) => tone(ac, out, f!, t + 0.02, d!, p!));
+  }
+}
+
+export function startMusic() {
+  load();
+  if (!enabled || musicTimer || (typeof document !== "undefined" && document.hidden)) return;
+  const ac = audio();
+  if (!ac) return;
+  if (!musicGain) {
+    musicGain = ac.createGain();
+    musicGain.connect(crypt(ac));
+  }
+  const now = ac.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setValueAtTime(0.0001, now);
+  musicGain.gain.linearRampToValueAtTime(MUSIC_LEVEL, now + 2.5);
+  nextBarAt = now + 0.1;
+  const tick = () => {
+    const out = musicGain;
+    if (!out) return;
+    while (nextBarAt < ac.currentTime + 1.2) {
+      scheduleBar(ac, out, nextBarAt, barIndex++);
+      nextBarAt += BAR;
+    }
+  };
+  tick();
+  musicTimer = setInterval(tick, 300);
+}
+
+export function stopMusic() {
+  if (musicTimer) clearInterval(musicTimer);
+  musicTimer = null;
+  if (!ctx || !musicGain) return;
+  // Fade out, then detach so notes already scheduled fall silent.
+  const old = musicGain;
+  musicGain = null;
+  const now = ctx.currentTime;
+  old.gain.cancelScheduledValues(now);
+  old.gain.setValueAtTime(old.gain.value, now);
+  old.gain.linearRampToValueAtTime(0.0001, now + 0.8);
+  setTimeout(() => old.disconnect(), 1000);
 }

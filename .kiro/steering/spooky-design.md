@@ -68,7 +68,7 @@ Motion should feel slow and atmospheric, not snappy or modern. If an animation c
 
 ## Sound
 
-Sound makes exorcising feel like a small ritual: a soft chime on hover, a creak when the autopsy opens, a rising shimmer on exorcise, a bell when a scan completes. Sounds are synthesized in the browser (Web Audio), quiet and short. **Sound is off by default** behind a clearly labeled toggle, remembered per browser, and only ever plays in response to the user's own action. No auto-play.
+Sound makes exorcising feel like a small ritual: a soft chime on hover, a creak when the autopsy opens, a rising shimmer on exorcise, a bell when a scan completes. While sound is on, a quiet theme loops underneath: a slow D-minor music-box waltz over a low drone, with a distant bell every phrase. It fades in and out, and pauses while the tab is hidden. Everything is synthesized in the browser (Web Audio), with no audio files. **Sound is off by default** behind a clearly labeled toggle and remembered per browser. Music starts only from the user's own click: after a reload with sound saved as on, it waits for the first click or key press. No auto-play.
 
 ## Copy voice
 
@@ -139,6 +139,6 @@ The planned GitHub Action PR comment and README badge (see `product.md`) follow 
 
 - **WCAG AA contrast** for all text against its background. Measure every color combination before shipping. Every palette color used as text on void must pass; adjust lightness if one doesn't.
 - **Reduced-motion mode**: when `prefers-reduced-motion: reduce` is set, all Framer Motion animations are disabled or replaced with instant cuts. The scene is still fully usable. Use the hydration-safe `useSafeReducedMotion()` hook (components/motion.ts) for Framer Motion, and the `prefers-reduced-motion` media query for CSS loops.
-- **Sound**: off by default with a clearly labeled toggle. No auto-play under any circumstances. Nothing is conveyed by sound alone.
+- **Sound**: off by default with a clearly labeled toggle that controls both effects and music. No auto-play under any circumstances. Nothing is conveyed by sound alone.
 - **Focus management**: keyboard navigation must reach every interactive element. The detail panel must trap focus while open and return it to the triggering entity on close.
 - **Semantic HTML**: use appropriate landmark elements (`main`, `nav`, `aside`, `section`) and ARIA roles where native semantics fall short. Every grave in the scene is a focusable button with an accessible name (type, ref, severity and epitaph) that opens the autopsy drawer.

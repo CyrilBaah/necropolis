@@ -9,7 +9,7 @@ import { Caretaker } from "../components/Caretaker";
 import { AutopsyDrawer } from "../components/AutopsyDrawer";
 import { GraveyardScene } from "../components/scene/GraveyardScene";
 import { LandingScene, LandingStrip } from "../components/scene/LandingScene";
-import { play, useSound } from "../components/sound";
+import { play, useMusic, useSound } from "../components/sound";
 import { computeHealthScore } from "../scanner/health";
 import type { GraveyardEntity, ScanResult } from "../scanner/types";
 import {
@@ -509,6 +509,7 @@ function Results({
 
 function SoundToggle() {
   const [on, setOn] = useSound();
+  useMusic(on);
   return (
     <button
       type="button"
