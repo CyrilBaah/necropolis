@@ -31,7 +31,7 @@ Three repos are pre-cached as static fixtures — no token, no network:
 |---|---|
 | `expressjs/express` | Mature project; meaningful zombie branches and outdated deps |
 | `facebook/react` | Large, well-maintained; shows truncation and clean dep hygiene |
-| `vercel/next.js` | Active monorepo; ghost signals in older packages |
+| `moment/luxon` | Small enough to scan in full, so it shows all four types, including dead code |
 
 ---
 

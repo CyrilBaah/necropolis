@@ -26,7 +26,7 @@ import { sceneCaretakerLine, type PlacedGrave, type SceneLayout } from "../lib/u
 const DEMO_REPOS = [
   { label: "expressjs/express", url: "https://github.com/expressjs/express" },
   { label: "facebook/react", url: "https://github.com/facebook/react" },
-  { label: "vercel/next.js", url: "https://github.com/vercel/next.js" },
+  { label: "moment/luxon", url: "https://github.com/moment/luxon" },
 ];
 
 type PageState =

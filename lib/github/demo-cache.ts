@@ -5,7 +5,7 @@ import type { RepoData } from "../../scanner/types.js";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const facebookReactFixture = require("./fixtures/facebook-react.json") as RepoData;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const vercelNextFixture = require("./fixtures/vercel-next.json") as RepoData;
+const momentLuxonFixture = require("./fixtures/moment-luxon.json") as RepoData;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const expressjsExpressFixture = require("./fixtures/expressjs-express.json") as RepoData;
 
@@ -15,7 +15,7 @@ const expressjsExpressFixture = require("./fixtures/expressjs-express.json") as 
  */
 const FIXTURES = new Map<string, RepoData>([
   ["facebook/react", facebookReactFixture as RepoData],
-  ["vercel/next.js", vercelNextFixture as RepoData],
+  ["moment/luxon", momentLuxonFixture as RepoData],
   ["expressjs/express", expressjsExpressFixture as RepoData],
 ]);
 

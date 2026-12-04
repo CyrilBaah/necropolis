@@ -19,7 +19,7 @@ lib/github/
   demo-cache.ts     # fixture lookup; wraps fetcher
   fixtures/
     facebook-react.json
-    vercel-next.json
+    moment-luxon.json
     expressjs-express.json
 
 tests/

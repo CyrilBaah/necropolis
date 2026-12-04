@@ -1,8 +1,10 @@
 /**
  * Refresh the demo-cache fixtures with real data from GitHub.
  *
- * Usage: GITHUB_TOKEN=<token> npx tsx scripts/refresh-fixtures.mts
- *        GITHUB_TOKEN=$(gh auth token) npx tsx scripts/refresh-fixtures.mts
+ * Usage: GITHUB_TOKEN=<token> npx tsx scripts/refresh-fixtures.mts [owner/repo ...]
+ *        GITHUB_TOKEN=$(gh auth token) npx tsx scripts/refresh-fixtures.mts moment/luxon
+ *
+ * With no arguments every demo repo is refreshed; name repos to refresh only those.
  *
  * Fetches each demo repo through the real fetcher (bypassing the cache) and
  * writes lib/github/fixtures/<owner>-<repo>.json. A token is strongly
@@ -16,7 +18,7 @@ import { fetchRepoData } from "../lib/github/fetcher.js";
 // [owner, repo, fixture file name] — names must match lib/github/demo-cache.ts.
 const DEMO_REPOS = [
   ["facebook", "react", "facebook-react.json"],
-  ["vercel", "next.js", "vercel-next.json"],
+  ["moment", "luxon", "moment-luxon.json"],
   ["expressjs", "express", "expressjs-express.json"],
 ] as const;
 
@@ -30,7 +32,10 @@ if (!token) {
   console.warn("No GITHUB_TOKEN set; you will likely hit the 60 requests/hour limit.");
 }
 
+const only = new Set(process.argv.slice(2).map((r) => r.toLowerCase()));
+
 for (const [owner, repo, fixture] of DEMO_REPOS) {
+  if (only.size > 0 && !only.has(`${owner}/${repo}`.toLowerCase())) continue;
   const start = Date.now();
   const data = await fetchRepoData(owner, repo, token);
   const file = path.join(fixturesDir, fixture);

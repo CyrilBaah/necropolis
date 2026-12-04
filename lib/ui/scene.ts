@@ -196,8 +196,9 @@ export function typeQuotas(entities: GraveyardEntity[], capacity: number): Map<E
 
 /**
  * Place graves on the hill. Each type gets a fair share of the slots (see
- * typeQuotas), the worst of each type are chosen, and the worst of those take
- * the front row. When a grave is exorcised its slot is refilled by the next
+ * typeQuotas) and the worst of each type are chosen. Tombstones take the
+ * front row first, since they are short and would hide behind other graves;
+ * after them the worst graves stand in front. When a grave is exorcised its slot is refilled by the next
  * worst waiting grave of the same type (or, when that type has none left, the
  * worst waiting grave of any type), and every other grave stays exactly where
  * it was.
@@ -232,6 +233,8 @@ export function layoutScene(
     }
   }
   const rank = new Map(order.map((e, i) => [e.id, i]));
+  // Stable: tombstones first, everything else keeps its worst-first order.
+  onHill.sort((a, b) => Number(b.type === "tombstone") - Number(a.type === "tombstone"));
 
   const occupant: (GraveyardEntity | null)[] = slots.map((_, i) => onHill[i] ?? null);
   // Graves exorcised so far in the replay. A refill skips these, so a grave

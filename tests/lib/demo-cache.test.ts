@@ -14,13 +14,14 @@ describe("fetchRepoDataWithCache", () => {
     expect(result.truncated).toBe(true);
   });
 
-  it("returns fixture data for vercel/next.js", async () => {
+  it("returns fixture data for moment/luxon, small enough to scan in full", async () => {
     const spy = vi.spyOn(fetcher, "fetchRepoData");
 
-    const result = await fetchRepoDataWithCache("vercel", "next.js");
+    const result = await fetchRepoDataWithCache("moment", "luxon");
 
     expect(spy).not.toHaveBeenCalled();
-    expect(result).toBeDefined();
+    expect(result.files.length).toBeGreaterThan(0);
+    expect(result.truncated).toBe(false);
   });
 
   it("returns fixture data for expressjs/express", async () => {

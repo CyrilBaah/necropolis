@@ -195,6 +195,19 @@ describe("layoutScene", () => {
     );
   });
 
+  it("puts tombstones in the front row, ahead of worse graves of other types", () => {
+    fc.assert(
+      fc.property(gravesArb, fc.constantFrom(...LAYOUTS), (graves, layout) => {
+        const { placed } = layoutScene(graves, [], layout);
+        const front = placed.filter((p) => p.slot.row === "front");
+        const frontSize = sceneSlots(layout).filter((s) => s.row === "front").length;
+        const tombs = placed.filter((p) => p.entity.type === "tombstone").length;
+        const tombsInFront = front.filter((p) => p.entity.type === "tombstone").length;
+        expect(tombsInFront).toBe(Math.min(tombs, frontSize));
+      })
+    );
+  });
+
   it("refills an exorcised slot with a grave of the same type when one is waiting", () => {
     const ghosts = Array.from({ length: 30 }, (_, i) => grave(`h${i}`, 1, "ghost"));
     const crypts = Array.from({ length: 30 }, (_, i) => grave(`c${i}`, 3, "crypt"));

@@ -224,7 +224,7 @@ interface NpmPackageInfo {
 
 **REQ-8.2** The three demo repos are:
 - `facebook/react` — large, well-maintained baseline.
-- `vercel/next.js` — large, active, with known legacy areas.
+- `moment/luxon` — small enough (under 500 files) to scan in full, so dead-code detection runs and all four entity types appear.
 - `expressjs/express` — smaller, older, with meaningful debt signals.
 
 **REQ-8.3** Before making any API call, the fetcher checks whether the requested `owner/repo` matches a fixture. If it does, it returns fixture data without hitting the network — regardless of whether a token is supplied.

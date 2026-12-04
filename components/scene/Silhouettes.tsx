@@ -2,7 +2,7 @@
  * Original paper-cut silhouettes for the four grave types. Each is drawn
  * standing on (0, 0) and rising into negative y, about 60 to 95 units tall
  * at scale 1. `glow` is the severity colour, used only for the parts that
- * light up (ghost eyes, crypt door, cobwebs).
+ * light up (ghost eyes, crypt door, cobwebs, tombstone cross).
  */
 import type { EntityType } from "../../scanner/types";
 
@@ -12,7 +12,7 @@ const CUT = "#1c1a22"; // a cut-out detail one step lighter than the ink
 export function GraveShape({ type, glow, tilt = 0 }: { type: EntityType; glow: string; tilt?: number }) {
   switch (type) {
     case "tombstone":
-      return <Tombstone tilt={tilt} />;
+      return <Tombstone glow={glow} tilt={tilt} />;
     case "zombie":
       return <ZombieHand tilt={tilt} />;
     case "ghost":
@@ -24,21 +24,27 @@ export function GraveShape({ type, glow, tilt = 0 }: { type: EntityType; glow: s
 
 /** Approximate height of each shape at scale 1, for placing tooltips and rings. */
 export const SHAPE_HEIGHT: Record<EntityType, number> = {
-  tombstone: 80,
+  tombstone: 92,
   zombie: 96,
   ghost: 92,
   crypt: 92,
 };
 
-function Tombstone({ tilt }: { tilt: number }) {
+/** Faint cream, like moonlight caught in carved letters. */
+const EPITAPH = "#f3e6c4";
+
+function Tombstone({ glow, tilt }: { glow: string; tilt: number }) {
+  // Drawn 80 tall, scaled up to stand as tall as a crypt (92).
   return (
-    <g>
+    <g transform="scale(1.15)">
       <path d="M-36 0 Q0 -12 36 0 Z" fill={INK} />
       <g transform={`rotate(${tilt} 0 -2)`}>
         <path d="M-25 -2 V-52 C-25 -70 -13 -80 0 -80 C13 -80 25 -70 25 -52 V-2 Z" fill={INK} />
-        {/* engraved cross */}
+        {/* engraved cross, lit in the severity colour like the crypt door */}
         <path d="M-1.6 -66 h3.2 v8 h7 v3.2 h-7 v15 h-3.2 v-15 h-7 v-3.2 h7 Z" fill={CUT} />
-        <path d="M-14 -24 h28 M-11 -17 h22" stroke={CUT} strokeWidth="2" strokeLinecap="round" />
+        <path d="M-1.6 -66 h3.2 v8 h7 v3.2 h-7 v15 h-3.2 v-15 h-7 v-3.2 h7 Z" fill={glow} opacity="0.55" />
+        {/* epitaph lines */}
+        <path d="M-14 -24 h28 M-11 -17 h22" stroke={EPITAPH} strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" />
         {/* a chip off the shoulder */}
         <path d="M17 -71 l8 2 l-3 7 Z" fill="#0b0b0f" />
       </g>
